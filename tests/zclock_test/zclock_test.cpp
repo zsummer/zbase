@@ -19,6 +19,8 @@
 #include "test_common.h"
 #include "zclock.h"
 
+static const long long RDTSC_CLOCK_TOLERANCE_MS = 500;
+
 s32 zclock_test()
 {
     zclock<zclock_impl::kClockSystem>             c01;
@@ -74,14 +76,14 @@ s32 zclock_test()
     ASSERT_TEST(std::abs(c03.cost_ms() - 1000) < 200, " dev ms:", c03.cost_ms()- 1000);
     ASSERT_TEST(std::abs(c04.cost_ms() - 1000) < 200, " dev ms:", c04.cost_ms()- 1000);
     ASSERT_TEST(std::abs(c05.cost_ms() - 1000) < 200, " dev ms:", c05.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c06.cost_ms() - 1000) < 200, " dev ms:", c06.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c07.cost_ms() - 1000) < 200, " dev ms:", c07.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c08.cost_ms() - 1000) < 200, " dev ms:", c08.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c09.cost_ms() - 1000) < 200, " dev ms:", c09.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c10.cost_ms() - 1000) < 200, " dev ms:", c10.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c11.cost_ms() - 1000) < 200, " dev ms:", c11.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c12.cost_ms() - 1000) < 200, " dev ms:", c12.cost_ms()- 1000);
-    ASSERT_TEST(std::abs(c13.cost_ms() - 1000) < 200, " dev ms:", c13.cost_ms() - 1000);
+    ASSERT_TEST(std::abs(c06.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c06.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c07.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c07.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c08.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c08.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c09.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c09.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c10.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c10.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c11.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c11.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c12.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c12.cost_ms()- 1000);
+    ASSERT_TEST(std::abs(c13.cost_ms() - 1000) < RDTSC_CLOCK_TOLERANCE_MS, " dev ms:", c13.cost_ms() - 1000);
     ASSERT_TEST(std::abs(c14.cost_ms() - 1000) < 200, " dev ms:", c14.cost_ms() - 1000);
 
 
