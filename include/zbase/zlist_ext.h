@@ -21,9 +21,9 @@
 
 
 //default use format compatible short type .  
-#if !defined(ZBASE_USE_AHEAD_TYPE) && !defined(ZBASE_USE_DEFAULT_TYPE)
+#if !defined(ZBASE_USE_OUTSIDE_TYPE) && !defined(ZBASE_USE_AHEAD_TYPE) && !defined(ZBASE_USE_DEFAULT_TYPE)
 #define ZBASE_USE_DEFAULT_TYPE
-#endif 
+#endif
 
 //win & unix format incompatible   
 #ifdef ZBASE_USE_AHEAD_TYPE
@@ -364,6 +364,19 @@ public:
             }
         }
         return false;
+    }
+    node_type* node_of(_Ty* ptr) noexcept
+    {
+        space_type* sp = reinterpret_cast<space_type*>(ptr);
+        if (sp >= &fixed_space_[0] && sp < &fixed_space_[0] + _FixedSize)
+        {
+            return &data_[sp - &fixed_space_[0]];
+        }
+        if (dync_space_ != NULL && sp >= dync_space_ && sp < dync_space_ + (_Size - _FixedSize))
+        {
+            return &data_[_FixedSize + (sp - dync_space_)];
+        }
+        return NULL;
     }
 
     void clear()
