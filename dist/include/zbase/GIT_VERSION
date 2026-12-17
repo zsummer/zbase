@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=7d9fc031b6a1aa8a4c6d19eb1f586e49b51f0139
-last_date(./src)=2026-05-11 17:12:03 +0800
+last_sha1(./src)=a9c1c346afddcd2563bbd1640882ca540b98a3ae
+last_date(./src)=2026-12-17 10:55:38 +0800
 
 git log -1 --stat ./src:
-commit 7d9fc031b6a1aa8a4c6d19eb1f586e49b51f0139 Author: /bin/eash <zsummer> Date: Mon May 11 11:13:42 2026 +0800 change to utf8 src/include/zallocator.h | 218 +-- src/include/zbitset.h | 6 +- src/include/zbuddy.h | 28 +- src/include/zfile_mapping.h | 16 +- src/include/zforeach.h | 10 +- src/include/zhash_map.h | 10 +- src/include/zlist.h | 2 +- src/include/zlist_ext.h | 8 +- src/include/zmalloc.h | 3824 +++++++++++++++++++++---------------------- src/include/zmalloc_mt.h | 1474 ++++++++--------- src/include/zmem_pool.h | 10 +- src/include/zpoint.h | 2 +- src/include/zshm_boot.h | 2 +- src/include/zshm_ptr.h | 10 +- src/include/zstream.h | 6 +- src/include/zsymbols.h | 28 +- src/include/ztrace.h | 26 +- 17 files changed, 2840 insertions(+), 2840 deletions(-)
+commit a9c1c346afddcd2563bbd1640882ca540b98a3ae Author: zsummer <yawei.zhang@foxmail.com> Date: Tue Sep 8 22:03:41 2026 +0800 docs(zjps): update comment on multi-level pathfinding performance src/include/zjps.h | 2 +- 1 file changed, 1 insertion(+), 1 deletion(-)

@@ -20,9 +20,9 @@
 
 
 //default use format compatible short type .  
-#if !defined(ZBASE_USE_AHEAD_TYPE) && !defined(ZBASE_USE_DEFAULT_TYPE)
+#if !defined(ZBASE_USE_OUTSIDE_TYPE) && !defined(ZBASE_USE_AHEAD_TYPE) && !defined(ZBASE_USE_DEFAULT_TYPE)
 #define ZBASE_USE_DEFAULT_TYPE
-#endif 
+#endif
 
 //win & unix format incompatible   
 #ifdef ZBASE_USE_AHEAD_TYPE
@@ -193,6 +193,10 @@ public:
         space_type space;
     };
     static _Ty* node_cast(node_type& node) { return reinterpret_cast<_Ty*>(&node.space); }
+    static node_type* node_of(_Ty* ptr) noexcept
+    {
+        return reinterpret_cast<node_type*>(reinterpret_cast<u8*>(ptr) - offsetof(node_type, space));
+    }
 public:
 
     zlist()
@@ -284,8 +288,9 @@ public:
     const bool empty() const noexcept { return !used_count_; }
     const bool full() const noexcept { return free_id_ == END_ID && exploit_offset_ >= END_ID; }
     size_type capacity() const { return max_size(); }
+    node_type* data() noexcept { return data_; }
     const node_type* data() const noexcept { return data_; }
-    const bool is_valid_node(void* addr) const noexcept
+    const bool is_valid_node(const void* addr) const noexcept
     {
         u64 uaddr = (u64)addr;
         u64 udata = (u64)data_;
