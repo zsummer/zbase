@@ -92,8 +92,29 @@
 #endif
 
 
+#if defined(__GNUC__) || defined(__clang__)
+#define FN_LOG_LIKELY(x)   __builtin_expect(!!(x), 1)
+#define FN_LOG_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define FN_LOG_LIKELY(x)   (x)
+#define FN_LOG_UNLIKELY(x) (x)
+#endif
+
+
 namespace FNLog
 {
+
+#ifndef FN_LOG_TRANSIT_BUFFER_SIZE
+#define FN_LOG_TRANSIT_BUFFER_SIZE (256*1024)
+#endif
+
+    enum WriteMode
+    {
+        WRITE_TRANS = 0,  // 写入transit buffer（默认）
+        WRITE_DIRECT,     // flush transit + 直接写
+        WRITE_FLUSH,      // flush transit + 直接写 + fflush
+    };
+
     static const int CHUNK_SIZE = 128;
     class FileHandler
     {
@@ -103,7 +124,7 @@ namespace FNLog
         inline bool is_open();
         inline long open(const char* path, const char* mod, struct stat& file_stat);
         inline void close();
-        inline void write(const char* data, size_t len);
+        inline void write(const char* data, size_t len, WriteMode mode = WRITE_TRANS);
         inline void flush();
 
         inline std::string read_line();
@@ -118,9 +139,15 @@ namespace FNLog
         static inline struct tm time_to_tm(time_t t);
 
         static inline bool rollback(const std::string& path, int depth, int max_depth);
+
+    private:
+        inline void flush_transit();
+
     public:
         char chunk_1_[128];
         FILE* file_;
+        char transit_buf_[FN_LOG_TRANSIT_BUFFER_SIZE];
+        int transit_len_;
     };
 
 
@@ -129,6 +156,10 @@ namespace FNLog
 
     long FileHandler::open(const char* path, const char* mod, struct stat& file_stat)
     {
+        if (path == nullptr)
+        {
+            return -1;
+        }
         if (file_ != nullptr)
         {
             fclose(file_);
@@ -141,17 +172,34 @@ namespace FNLog
             {
                 fclose(file_);
                 file_ = nullptr;
-                return -1;
+                return -2;
             }
             return file_stat.st_size;
         }
         return -2;
     }
+
+    void FileHandler::flush_transit()
+    {
+        if (file_ && transit_len_ > 0)
+        {
+            if (fwrite(transit_buf_, 1, transit_len_, file_) != (size_t)transit_len_)
+            {
+                transit_len_ = 0;
+                fclose(file_);
+                file_ = nullptr;
+                return;
+            }
+            transit_len_ = 0;
+        }
+    }
+
     void FileHandler::close()
     {
         if (file_ != nullptr)
         {
-#if !defined(__APPLE__) && !defined(WIN32) 
+            flush_transit();
+#if !defined(__APPLE__) && !defined(WIN32)
             if (file_ != nullptr)
             {
                 int fd = fileno(file_);
@@ -169,6 +217,7 @@ namespace FNLog
     {
         file_ = nullptr;
         chunk_1_[0] = '\0';
+        transit_len_ = 0;
     }
     FileHandler::~FileHandler()
     {
@@ -180,20 +229,45 @@ namespace FNLog
         return file_ != nullptr;
     }
 
-    void FileHandler::write(const char* data, size_t len)
+    void FileHandler::write(const char* data, size_t len, WriteMode mode)
     {
         if (file_ && len > 0)
         {
-            if (fwrite(data, 1, len, file_) != len)
+            if (mode != WRITE_TRANS)
             {
-                close();
+                flush_transit();
+                if (fwrite(data, 1, len, file_) != len)
+                {
+                    close();
+                    return;
+                }
+                if (mode == WRITE_FLUSH)
+                {
+                    fflush(file_);
+                }
+                return;
             }
+            if (transit_len_ + (int)len > FN_LOG_TRANSIT_BUFFER_SIZE)
+            {
+                flush_transit();
+            }
+            if ((int)len >= FN_LOG_TRANSIT_BUFFER_SIZE)
+            {
+                if (fwrite(data, 1, len, file_) != len)
+                {
+                    close();
+                }
+                return;
+            }
+            memcpy(transit_buf_ + transit_len_, data, len);
+            transit_len_ += (int)len;
         }
     }
     void FileHandler::flush()
     {
         if (file_)
         {
+            flush_transit();
             fflush(file_);
         }
     }
@@ -633,6 +707,17 @@ public:
 #endif
 
 
+#ifndef FN_LOG_BACKEND_SPIN_COUNT
+#define FN_LOG_BACKEND_SPIN_COUNT 800
+#endif
+
+#ifndef FN_LOG_BACKEND_YIELD_COUNT
+#define FN_LOG_BACKEND_YIELD_COUNT 5000
+#endif
+
+#ifndef FN_LOG_BACKEND_SLEEP_US
+#define FN_LOG_BACKEND_SLEEP_US 1000
+#endif
 
 
 #define FN_LOG_CPU_COST_STAT
@@ -877,6 +962,7 @@ namespace FNLog
         int virtual_device_id_;
         int device_size_;
         unsigned int channel_state_;
+        int min_priority_;  
         ConfigFields config_fields_;
         Device devices_[MAX_DEVICE_SIZE];
 
@@ -2508,11 +2594,13 @@ namespace FNLog
         ls.end_ = first + text.length();
         memset(&ls.channels_, 0, sizeof(ls.channels_));
         ls.channel_size_ = 0;
+        ls.shm_key_ = 0;
         ls.hot_update_ = false;
         ls.current_ = ls.first_;
         ls.line_no_ = 1; 
         ls.desc_len_ = 0;
         ls.name_len_ = 0;
+        
         do
         {
             const char* current = ls.current_;
@@ -2772,20 +2860,24 @@ namespace FNLog
 
 
 
-        int real_wide = 0;
+        int real_wide = 1;
+        if (number != 0)
+        {
 #ifndef WIN32
-        real_wide = sizeof(number) * 8 - __builtin_clzll(number);
+            real_wide = sizeof(number) * 8 - __builtin_clzll(number);
 #else
-        unsigned long win_index = 0;
-        if (_BitScanReverse(&win_index, (unsigned long)(number >> 32)))
-        {
-            real_wide = win_index + 1 + 32;
-        }
-        else if(_BitScanReverse(&win_index, (unsigned long)(number & 0xffffffff)))
-        {
-            real_wide = win_index + 1;
-        }
+            unsigned long win_index = 0;
+            if (_BitScanReverse(&win_index, (unsigned long)(number >> 32)))
+            {
+                real_wide = win_index + 1 + 32;
+            }
+            else if (_BitScanReverse(&win_index, (unsigned long)(number & 0xffffffff)))
+            {
+                real_wide = win_index + 1;
+            }
 #endif 
+        }
+
         switch (real_wide)
         {
         case  1:case  2:case  3:case  4:real_wide = 1; break;
@@ -2837,14 +2929,17 @@ namespace FNLog
         static const char* lut =
             "0123456789abcdefghijk";
 
-        int real_wide = 0;
+        int real_wide = 1;
+        if (number != 0)
+        {
 #ifndef WIN32
-        real_wide = sizeof(number) * 8 - __builtin_clzll(number);
+            real_wide = sizeof(number) * 8 - __builtin_clzll(number);
 #else
-        unsigned long win_index = 0;
-        _BitScanReverse64(&win_index, number);
-        real_wide = (int)win_index + 1;
+            unsigned long win_index = 0;
+            _BitScanReverse64(&win_index, number);
+            real_wide = (int)win_index + 1;
 #endif 
+        }
         if (real_wide < WIDE)
         {
             real_wide = WIDE;
@@ -2857,6 +2952,10 @@ namespace FNLog
             *(dst + cur_wide - 1) = lut[m2];
             cur_wide--;
         } while (number);
+        while (cur_wide-- != 0)
+        {
+            *(dst + cur_wide) = '0';
+        }
         return real_wide;
     }
 
@@ -3036,6 +3135,30 @@ namespace FNLog
 #pragma GCC diagnostic ignored "-Wclass-memaccess"
 #endif
     
+
+    inline void UpdateChannelMinPriority(Channel& channel)
+    {
+        int min_pri = PRIORITY_MAX;
+        for (int i = 0; i < channel.device_size_; i++)
+        {
+            Device& device = channel.devices_[i];
+            if (!AtomicLoadC(device, DEVICE_CFG_ABLE))
+            {
+                continue;
+            }
+            if (device.in_type_ != DEVICE_IN_NULL)
+            {
+                continue;
+            }
+            int dev_pri = (int)AtomicLoadC(device, DEVICE_CFG_PRIORITY);
+            if (dev_pri < min_pri)
+            {
+                min_pri = dev_pri;
+            }
+        }
+        channel.min_priority_ = min_pri;
+    }
+
     inline void ResetSHMLogger(SHMLogger& shm)
     {
         shm.shm_id_ = 0;
@@ -3252,6 +3375,12 @@ namespace FNLog
         }
         memcpy(&logger.shm_->channels_, &ls->channels_, sizeof(logger.shm_->channels_));
 
+
+        for (int i = 0; i < logger.shm_->channel_size_; i++)
+        {
+            UpdateChannelMinPriority(logger.shm_->channels_[i]);
+        }
+
         if (logger.shm_->channel_size_ > Logger::MAX_CHANNEL_SIZE || logger.shm_->channel_size_ <= 0)
         {
             printf("InitFromYMAL channel size:%d out channel max%d. \n", logger.shm_->channel_size_, Logger::MAX_CHANNEL_SIZE);
@@ -3395,6 +3524,8 @@ namespace FNLog
             
         }
         AtomicIncChannelLog(dst_chl, CHANNEL_LOG_HOTUPDATE_CHANGE, 1);
+
+        UpdateChannelMinPriority(dst_chl);
         return 0;
     }
 
@@ -3765,7 +3896,16 @@ namespace FNLog
         {
             return;
         }
-        writer.write(log.content_, log.content_len_);
+#if defined(FN_LOG_OPEN_TRANSIT_BUFFER)
+        WriteMode wm = (channel.channel_type_ == CHANNEL_ASYNC) ? WRITE_TRANS : WRITE_DIRECT;
+#else
+        WriteMode wm = WRITE_DIRECT;
+#endif
+        if (log.priority_ >= PRIORITY_ALARM)
+        {
+            wm = WRITE_FLUSH;
+        }
+        writer.write(log.content_, log.content_len_, wm);
         AtomicIncDeviceLog(channel, device_id, DEVICE_LOG_TOTAL_WRITE_LINE, 1);
         AtomicIncDeviceLog(channel, device_id, DEVICE_LOG_TOTAL_WRITE_BYTE, log.content_len_);
         AtomicIncDeviceLog(channel, device_id, DEVICE_LOG_CUR_FILE_SIZE, log.content_len_);
@@ -4001,7 +4141,6 @@ namespace FNLog
         case DEVICE_OUT_EMPTY:
             EnterProcOutEmptyDevice(logger, channel_id, device_id, log);
             break;
-            break;
         default:
             break;
         }
@@ -4058,6 +4197,7 @@ namespace FNLog
     {
         Channel& channel = logger.shm_->channels_[channel_id];
         RingBuffer& ring_buffer = logger.shm_->ring_buffers_[channel_id];
+        int backoff_count = 0; 
         do
         {
             int flush_count = 0;
@@ -4215,7 +4355,23 @@ namespace FNLog
             HotUpdateLogger(logger, channel.channel_id_);
             if (channel.channel_type_ == CHANNEL_ASYNC && empty_tick)
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(FN_LOG_MAX_ASYNC_SLEEP_MS));
+                backoff_count++;
+                if (FN_LOG_BACKEND_SPIN_COUNT > 0 && backoff_count <= FN_LOG_BACKEND_SPIN_COUNT)
+                {
+                    // busy-spin  
+                }
+                else if (FN_LOG_BACKEND_YIELD_COUNT > 0 && backoff_count <= FN_LOG_BACKEND_SPIN_COUNT + FN_LOG_BACKEND_YIELD_COUNT)
+                {
+                    std::this_thread::yield();
+                }
+                else
+                {
+                    std::this_thread::sleep_for(std::chrono::microseconds(FN_LOG_BACKEND_SLEEP_US));
+                }
+            }
+            else
+            {
+                backoff_count = 0;
             }
             
         } while (channel.channel_type_ == CHANNEL_ASYNC 
@@ -4272,7 +4428,7 @@ namespace FNLog
         unsigned long long tid = 0;
         pthread_threadid_np(nullptr, &tid);
         log.thread_ = (unsigned int)tid;
-#else
+#else 
         static thread_local unsigned int therad_id = (unsigned int)syscall(SYS_gettid);
         log.thread_ = therad_id;
 #endif
@@ -4286,16 +4442,16 @@ namespace FNLog
 #endif
     inline bool BlockInput(Logger& logger, int channel_id, int priority, int category, long long identify)
     {
-        if (logger.shm_ == NULL || channel_id >= logger.shm_->channel_size_ || channel_id < 0)
+        if (FN_LOG_UNLIKELY(logger.shm_ == NULL || channel_id >= logger.shm_->channel_size_ || channel_id < 0))
         {
             return true;
         }
-        if (logger.logger_state_ != LOGGER_STATE_RUNNING)
+        if (FN_LOG_UNLIKELY(logger.logger_state_ != LOGGER_STATE_RUNNING))
         {
             return true;
         }
         Channel& channel = logger.shm_->channels_[channel_id];
-        if (channel.channel_state_ != CHANNEL_STATE_RUNNING)
+        if (FN_LOG_UNLIKELY(channel.channel_state_ != CHANNEL_STATE_RUNNING))
         {
             return true;
         }
@@ -4303,7 +4459,12 @@ namespace FNLog
         {
             return true;
         }
-        if (priority >= PRIORITY_MAX)
+
+        if (priority < channel.min_priority_)
+        {
+            return true;
+        }
+        if (FN_LOG_UNLIKELY(priority >= PRIORITY_MAX))
         {
             static_assert(PRIORITY_MAX == PRIORITY_FATAL + 1, "safety priority to record channel log CHANNEL_LOG_PRIORITY");
             priority = PRIORITY_FATAL;
@@ -4338,8 +4499,8 @@ namespace FNLog
         for (int i = 0; i < channel.device_size_; i++)
         {
             Device::ConfigFields& fields = channel.devices_[i].config_fields_;
-            long long field_able = fields[FNLog::DEVICE_CFG_ABLE];
-            long long field_priority = fields[FNLog::DEVICE_CFG_PRIORITY];
+            long long field_able = fields[FNLog::DEVICE_CFG_ABLE].load(std::memory_order_relaxed);
+            long long field_priority = fields[FNLog::DEVICE_CFG_PRIORITY].load(std::memory_order_relaxed);
             if (!field_able || priority < field_priority)
             {
                 continue;
@@ -4348,14 +4509,12 @@ namespace FNLog
             {
                 continue;
             }
-            long long field_begin_category = fields[FNLog::DEVICE_CFG_CATEGORY];
-            long long field_category_count = fields[FNLog::DEVICE_CFG_CATEGORY_EXTEND];
-            unsigned long long field_category_mask = (unsigned long long)fields[FNLog::DEVICE_CFG_CATEGORY_MASK];
-            long long field_begin_identify = fields[FNLog::DEVICE_CFG_IDENTIFY];
-            long long field_identify_count = fields[FNLog::DEVICE_CFG_IDENTIFY_EXTEND];
-            unsigned long long field_identify_mask = (unsigned long long)fields[FNLog::DEVICE_CFG_IDENTIFY_MASK];
+            long long field_begin_category = fields[FNLog::DEVICE_CFG_CATEGORY].load(std::memory_order_relaxed);
+            long long field_category_count = fields[FNLog::DEVICE_CFG_CATEGORY_EXTEND].load(std::memory_order_relaxed);
+            long long field_begin_identify = fields[FNLog::DEVICE_CFG_IDENTIFY].load(std::memory_order_relaxed);
+            long long field_identify_count = fields[FNLog::DEVICE_CFG_IDENTIFY_EXTEND].load(std::memory_order_relaxed);
 
-
+ 
             if (field_category_count > 0 && (category < field_begin_category || category >= field_begin_category + field_category_count))
             {
                 continue;
@@ -4364,13 +4523,21 @@ namespace FNLog
             {
                 continue;
             }
-            if (field_category_mask &&  (field_category_mask & ((1ULL) << (unsigned int)category)) == 0)
+            if (field_category_count > 0)
             {
-                continue;
+                unsigned long long field_category_mask = (unsigned long long)fields[FNLog::DEVICE_CFG_CATEGORY_MASK].load(std::memory_order_relaxed);
+                if (field_category_mask && (field_category_mask & ((1ULL) << (unsigned int)category)) == 0)
+                {
+                    continue;
+                }
             }
-            if (field_identify_mask &&  (field_identify_mask & ((1ULL) << (unsigned int)identify)) == 0)
+            if (field_identify_count > 0)
             {
-                continue;
+                unsigned long long field_identify_mask = (unsigned long long)fields[FNLog::DEVICE_CFG_IDENTIFY_MASK].load(std::memory_order_relaxed);
+                if (field_identify_mask && (field_identify_mask & ((1ULL) << (unsigned int)identify)) == 0)
+                {
+                    continue;
+                }
             }
             need_write = true;
             break;
@@ -4454,7 +4621,7 @@ namespace FNLog
         log.content_[log.content_len_++] = '\n';
         log.content_[log.content_len_] = '\0';
 
-        log.data_mark_ = MARK_READY;
+        log.data_mark_ = 2;
         AtomicIncChannelLog(channel, CHANNEL_LOG_PRIORITY + log.priority_, log.content_len_);
 
         do
@@ -4465,7 +4632,7 @@ namespace FNLog
             {
                 break;
             }
-            if (ring_buffer.buffer_[old_idx].data_mark_.load(std::memory_order_acquire) != MARK_READY)
+            if (ring_buffer.buffer_[old_idx].data_mark_.load(std::memory_order_acquire) != 2)
             {
                 break;
             }
@@ -4986,6 +5153,25 @@ namespace FNLog
         float v_;
     };
 
+    struct LogBinText
+    {
+        LogBinText(const void* bin, int len) { text_bin = bin; bin_len = len; }
+        template<class T>
+        explicit LogBinText(const T& t) { text_bin = &t; bin_len = sizeof(T); }
+        const void* text_bin;
+        int bin_len;
+    };
+
+    struct LogHexText
+    {
+        LogHexText(const void* bin, int len) { text_bin = bin; bin_len = len; }
+        template<class T>
+        explicit LogHexText(const T& t) { text_bin = &t; bin_len = sizeof(T); }
+        const void* text_bin;
+        int bin_len;
+    };
+
+
     struct LogTimestamp
     {
         LogTimestamp()
@@ -5033,31 +5219,39 @@ namespace FNLog
             logger_ = other.logger_;
             log_data_ = other.log_data_;
             hold_idx_ = other.hold_idx_;
+            tick_ = other.tick_;
             other.logger_ = nullptr;
             other.log_data_ = nullptr;
             other.hold_idx_ = -1;
+            other.tick_ = 0;
         }
         static long long get_tick()
         {
 #ifdef WIN32
-            _mm_lfence();
+            //_mm_lfence();
             return (long long)__rdtsc();
-#elif defined(__GCC_ASM_FLAG_OUTPUTS__) && defined(__x86_64__)
+#elif defined(__x86_64__)
             unsigned int lo = 0;
             unsigned int hi = 0;
-            __asm__ __volatile__("lfence;rdtsc" : "=a" (lo), "=d" (hi) ::);
+ //           __asm__ __volatile__("lfence;rdtsc" : "=a" (lo), "=d" (hi) ::);
+            __asm__ __volatile__("rdtsc" : "=a" (lo), "=d" (hi) ::);
             unsigned long long val = ((unsigned long long)hi << 32) | lo;
             return (long long)val;
+#else
+            return 0;
 #endif
         }
 
         explicit LogStream(Logger& logger, int channel_id, int priority, int category, long long identify,
             const char * const file_name, int file_name_len, int line,
-            const char * const func_name, int func_name_len, unsigned int prefix)
+            const char * const func_name, int func_name_len, unsigned int prefix, bool ignore_check)
         {
-            if (BlockInput(logger, channel_id, priority, category, identify))
+            if (!ignore_check)
             {
-                return;
+                if (BlockInput(logger, channel_id, priority, category, identify))
+                {
+                    return;
+                }
             }
 
 #ifdef FN_LOG_CPU_COST_STAT
@@ -5246,7 +5440,37 @@ namespace FNLog
             return *this;
         }
 
-        LogStream& write_binary(const char* dst, int len)
+        LogStream& write_bin_text(const char* dst, int len)
+        {
+            if (!log_data_)
+            {
+                return *this;
+            }
+            write_buffer("\r\n\t[", sizeof("\r\n\t[") - 1);
+            for (int i = 0; i < (len / 16) + 1; i++)
+            {
+                if (i*16 >= len)
+                {
+                    continue;
+                }
+                write_buffer("\r\n\t[", sizeof("\r\n\t[") - 1);
+                *this << (void*)(dst + (size_t)i * 16);
+                write_buffer(": ", sizeof(": ") - 1);
+                for (int j = i * 16; j < (i + 1) * 16 && j < len; j++)
+                {
+                    if (log_data_->content_len_ + 30 >= LogData::LOG_SIZE)
+                    {
+                        break;
+                    }
+                    log_data_->content_len_ += FNLog::write_bin_unsafe<8>(log_data_->content_ + log_data_->content_len_,
+                        (unsigned long long)(unsigned char)dst[j]);
+                    write_buffer(" ", sizeof(" ") - 1);
+                }
+            }
+            write_buffer("\r\n\t]\r\n\t", sizeof("\r\n\t]\r\n\t") - 1);
+            return *this;
+        }
+        LogStream& write_hex_text(const char* dst, int len)
         {
             if (!log_data_)
             {
@@ -5255,6 +5479,10 @@ namespace FNLog
             write_buffer("\r\n\t[", sizeof("\r\n\t[")-1);
             for (int i = 0; i < (len / 32) + 1; i++)
             {
+                if (i * 32 >= len)
+                {
+                    continue;
+                }
                 write_buffer("\r\n\t[", sizeof("\r\n\t[") - 1);
                 *this << (void*)(dst + (size_t)i * 32);
                 write_buffer(": ", sizeof(": ") - 1);
@@ -5428,6 +5656,16 @@ namespace FNLog
             return *this;
         }
 
+        LogStream & operator <<(const LogHexText& text)
+        {
+            return write_hex_text((const char *)text.text_bin, text.bin_len);
+        }
+
+        LogStream& operator <<(const LogBinText& text)
+        {
+            return write_bin_text((const char*)text.text_bin, text.bin_len);
+        }
+
         LogStream & operator <<(const LogTimestamp& date)
         {
             if (log_data_ && log_data_->content_len_ + 40 < LogData::LOG_SIZE)
@@ -5569,30 +5807,30 @@ namespace FNLog
 //--------------------BASE STREAM MACRO ---------------------------
 
 //temporary LogStream  
-#define LOG_STREAM_ORIGIN(logger, channel, priority, category, identify, prefix) \
+#define LOG_STREAM_ORIGIN(logger, channel, priority, category, identify, prefix, ignore_check) \
 FNLog::LogStream(logger, channel, priority, category, identify,\
 __FILE__, sizeof(__FILE__) - 1, \
-__LINE__, __FUNCTION__, sizeof(__FUNCTION__) -1, prefix)
+__LINE__, __FUNCTION__, sizeof(__FUNCTION__) -1, prefix, ignore_check)
 
 //
-#define LOG_STREAM_ORIGIN_REF(logger, channel, priority, category, identify, prefix) \
-    LOG_STREAM_ORIGIN(logger, channel, priority, category, identify, prefix).self()
+#define LOG_STREAM_ORIGIN_REF(logger, channel, priority, category, identify, prefix, ignore_check) \
+    LOG_STREAM_ORIGIN(logger, channel, priority, category, identify, prefix, ignore_check).self()
 
 #define LOG_STREAM_DEFAULT_LOGGER(channel, priority, category, identify, prefix) \
-    LOG_STREAM_ORIGIN_REF(FNLog::GetDefaultLogger(), channel, priority, category, identify, prefix)
+    LOG_STREAM_ORIGIN_REF(FNLog::GetDefaultLogger(), channel, priority, category, identify, prefix, false)
 
 #define LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, priority, category, identify) \
-    LOG_STREAM_DEFAULT_LOGGER(channel, priority, category, identify, FNLog::LOG_PREFIX_DEFAULT)
+    LOG_STREAM_ORIGIN_REF(FNLog::GetDefaultLogger(), channel, priority, category, identify, FNLog::LOG_PREFIX_DEFAULT, false)
 
 
 //--------------------CPP STREAM STYLE FORMAT ---------------------------
-#define LogTraceStream(channel_id, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_TRACE, category, identify)
-#define LogDebugStream(channel_id, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_DEBUG, category, identify)
-#define LogInfoStream(channel_id,  category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_INFO,  category, identify)
-#define LogWarnStream(channel_id,  category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_WARN,  category, identify)
-#define LogErrorStream(channel_id, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ERROR, category, identify)
-#define LogAlarmStream(channel_id, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ALARM, category, identify)
-#define LogFatalStream(channel_id, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_FATAL, category, identify)
+#define LogTraceStream(channel, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_TRACE, category, identify)
+#define LogDebugStream(channel, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_DEBUG, category, identify)
+#define LogInfoStream(channel,  category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_INFO,  category, identify)
+#define LogWarnStream(channel,  category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_WARN,  category, identify)
+#define LogErrorStream(channel, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_ERROR, category, identify)
+#define LogAlarmStream(channel, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_ALARM, category, identify)
+#define LogFatalStream(channel, category, identify) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_FATAL, category, identify)
 
 #define LogTrace() LogTraceStream(0, 0, 0)
 #define LogDebug() LogDebugStream(0, 0, 0)
@@ -5616,13 +5854,13 @@ FNLog::LogStream& LogTemplatePack(FNLog::LogStream& ls, Args&& ... args)
     return ls;
 }
 
-#define LogTracePack(channel_id, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_TRACE, category, identify), ##__VA_ARGS__)
-#define LogDebugPack(channel_id, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_DEBUG, category, identify), ##__VA_ARGS__)
-#define LogInfoPack(channel_id,  category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_INFO,  category, identify), ##__VA_ARGS__)
-#define LogWarnPack(channel_id,  category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_WARN,  category, identify), ##__VA_ARGS__)
-#define LogErrorPack(channel_id, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ERROR, category, identify), ##__VA_ARGS__)
-#define LogAlarmPack(channel_id, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ALARM, category, identify), ##__VA_ARGS__)
-#define LogFatalPack(channel_id, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_FATAL, category, identify), ##__VA_ARGS__)
+#define LogTracePack(channel, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_TRACE, category, identify), ##__VA_ARGS__)
+#define LogDebugPack(channel, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_DEBUG, category, identify), ##__VA_ARGS__)
+#define LogInfoPack(channel,  category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_INFO,  category, identify), ##__VA_ARGS__)
+#define LogWarnPack(channel,  category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_WARN,  category, identify), ##__VA_ARGS__)
+#define LogErrorPack(channel, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_ERROR, category, identify), ##__VA_ARGS__)
+#define LogAlarmPack(channel, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_ALARM, category, identify), ##__VA_ARGS__)
+#define LogFatalPack(channel, category, identify, ...)  LogTemplatePack(LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel, FNLog::PRIORITY_FATAL, category, identify), ##__VA_ARGS__)
 
 #define PackTrace(...) LogTracePack(0, 0, 0, ##__VA_ARGS__)
 #define PackDebug(...) LogDebugPack(0, 0, 0, ##__VA_ARGS__)
@@ -5634,34 +5872,47 @@ FNLog::LogStream& LogTemplatePack(FNLog::LogStream& ls, Args&& ... args)
 
 
 //--------------------CPP MACRO STREAM STYLE FORMAT ---------------------------
+#define LOG_STREAM_FUNC(logger, channel, priority, category, identify, prefix, ...) \
+do{ \
+    if (FNLog::BlockInput(FNLog::GetDefaultLogger(), channel, priority, category, identify))  \
+    { \
+        break;   \
+    } \
+    FNLog::LogStream __log_stream(LOG_STREAM_ORIGIN(FNLog::GetDefaultLogger(), channel, priority, category, identify, prefix, true));\
+    if (__log_stream.log_data_)\
+    {\
+        __log_stream << __VA_ARGS__; \
+    }\
+} while (0)
 
-#define LOG_TRACE(channel_id, category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_TRACE, category, identify) << log
-#define LOG_DEBUG(channel_id, category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_DEBUG, category, identify) << log
-#define LOG_INFO(channel_id,  category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_INFO,  category, identify) << log
-#define LOG_WARN(channel_id,  category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_WARN,  category, identify) << log
-#define LOG_ERROR(channel_id, category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ERROR, category, identify) << log
-#define LOG_ALARM(channel_id, category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_ALARM, category, identify) << log
-#define LOG_FATAL(channel_id, category, identify, log) LOG_STREAM_DEFAULT_LOGGER_WITH_PREFIX(channel_id, FNLog::PRIORITY_FATAL, category, identify) << log
 
-#define LOGT(log) LOG_TRACE(0, 0, 0, log)
-#define LOGD(log) LOG_DEBUG(0, 0, 0, log)
-#define LOGI(log) LOG_INFO(0,  0, 0, log)
-#define LOGW(log) LOG_WARN(0,  0, 0, log)
-#define LOGE(log) LOG_ERROR(0, 0, 0, log)
-#define LOGA(log) LOG_ALARM(0, 0, 0, log)
-#define LOGF(log) LOG_FATAL(0, 0, 0, log)
+#define LOG_TRACE(channel, category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_TRACE, category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_DEBUG(channel, category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_DEBUG, category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_INFO(channel,  category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_INFO,  category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_WARN(channel,  category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_WARN,  category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_ERROR(channel, category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_ERROR, category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_ALARM(channel, category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_ALARM, category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+#define LOG_FATAL(channel, category, identify, ...) LOG_STREAM_FUNC(FNLog::GetDefaultLogger(), channel, FNLog::PRIORITY_FATAL, category, identify, FNLog::LOG_PREFIX_DEFAULT, ##__VA_ARGS__)
+
+#define LOGT(...) LOG_TRACE(0, 0, 0, ##__VA_ARGS__)
+#define LOGD(...) LOG_DEBUG(0, 0, 0, ##__VA_ARGS__)
+#define LOGI(...) LOG_INFO(0,  0, 0, ##__VA_ARGS__)
+#define LOGW(...) LOG_WARN(0,  0, 0, ##__VA_ARGS__)
+#define LOGE(...) LOG_ERROR(0, 0, 0, ##__VA_ARGS__)
+#define LOGA(...) LOG_ALARM(0, 0, 0, ##__VA_ARGS__)
+#define LOGF(...) LOG_FATAL(0, 0, 0, ##__VA_ARGS__)
 
 
 //--------------------C STYLE FORMAT ---------------------------
 
 // function format warn:   void(int x1, int x2, const char *args, ...) __attribute__((format(printf, 3, 4)));    
-#define LOG_FORMAT(channel_id, priority, category, identify, prefix, logformat, ...) \
+#define LOG_FORMAT(channel, priority, category, identify, prefix, logformat, ...) \
 do{ \
-    if (FNLog::BlockInput(FNLog::GetDefaultLogger(), channel_id, priority, category, identify))  \
+    if (FNLog::BlockInput(FNLog::GetDefaultLogger(), channel, priority, category, identify))  \
     { \
         break;   \
     } \
-    FNLog::LogStream __log_stream(LOG_STREAM_ORIGIN(FNLog::GetDefaultLogger(), channel_id, priority, category, identify, prefix));\
+    FNLog::LogStream __log_stream(LOG_STREAM_ORIGIN(FNLog::GetDefaultLogger(), channel, priority, category, identify, prefix, true));\
     if (__log_stream.log_data_)\
     {\
         int __log_len = snprintf(__log_stream.log_data_ ->content_ + __log_stream.log_data_ ->content_len_, FNLog::LogData::LOG_SIZE - __log_stream.log_data_->content_len_, logformat, ##__VA_ARGS__); \
@@ -5672,13 +5923,13 @@ do{ \
 } while (0)
 
 
-#define LOGFMT_TRACE(channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_TRACE, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_DEBUG(channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_DEBUG, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_INFO( channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_INFO,  category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_WARN( channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_WARN,  category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_ERROR(channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_ERROR, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_ALARM(channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_ALARM, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
-#define LOGFMT_FATAL(channel_id, category, identify, fmt, ...)  LOG_FORMAT(channel_id, FNLog::PRIORITY_FATAL, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_TRACE(channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_TRACE, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_DEBUG(channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_DEBUG, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_INFO( channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_INFO,  category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_WARN( channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_WARN,  category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_ERROR(channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_ERROR, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_ALARM(channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_ALARM, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
+#define LOGFMT_FATAL(channel, category, identify, fmt, ...)  LOG_FORMAT(channel, FNLog::PRIORITY_FATAL, category, identify, FNLog::LOG_PREFIX_DEFAULT, fmt, ##__VA_ARGS__)
 #define LOGFMTT(fmt, ...) LOGFMT_TRACE(0, 0, 0, fmt,  ##__VA_ARGS__)
 #define LOGFMTD(fmt, ...) LOGFMT_DEBUG(0, 0, 0, fmt,  ##__VA_ARGS__)
 #define LOGFMTI(fmt, ...) LOGFMT_INFO( 0, 0, 0, fmt,  ##__VA_ARGS__)
@@ -5724,7 +5975,7 @@ namespace FNLog
 
 
     inline void SetAllChannelCategory(Logger& logger, int begin, int count) { BatchSetChannelCategoryMacro(begin, count);}
-    inline void SetAllFilePriority(Logger& logger, int begin, int count) { BatchSetDeviceCategoryMacro(DEVICE_OUT_FILE, begin, count); }
+    inline void SetAllFileCategory(Logger& logger, int begin, int count) { BatchSetDeviceCategoryMacro(DEVICE_OUT_FILE, begin, count); }
     inline void SetAllScreenCategory(Logger& logger, int begin, int count) { BatchSetDeviceCategoryMacro(DEVICE_OUT_SCREEN, begin, count); }
     inline void SetAllUDPCategory(Logger& logger, int begin, int count) { BatchSetDeviceCategoryMacro(DEVICE_OUT_UDP, begin, count); }
 
