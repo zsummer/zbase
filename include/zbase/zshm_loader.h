@@ -567,7 +567,12 @@ namespace zshm_loader_impl
             //提交内存不代表实际使用 但windows下系统提交内存总大小不能超过物理内存+交换文件 否则会内存不足.  
             char* addr = (char*)VirtualAlloc((LPVOID)expect_addr, shm_mem_size_, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
     #else
-            char* addr = (char*)mmap(NULL, shm_mem_size_, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+            //不预留交换空间 整块框架只在用到时才占用物理内存
+            char* addr = (char*)mmap(NULL, shm_mem_size_, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE, -1, 0);
+            if (addr == MAP_FAILED)
+            {
+                return zshm_errno::E_CREATE_SHM_MAPPING_FAILED;
+            }
     #endif // WIN32
             if (addr == nullptr)
             {
