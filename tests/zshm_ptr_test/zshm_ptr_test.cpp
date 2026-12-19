@@ -14,6 +14,7 @@
 #include "ztest.h"
 #include "zshm_ptr.h"
 #include <memory>
+#include <string.h>
 
 class pod
 {
@@ -44,6 +45,19 @@ public:
     char b[1024 * 1024 * 10];
 private:
 };
+
+// 超过 1024 字节的多态类型 它的构造与析构会改变计数
+class big_side_effect_vtable
+{
+public:
+    static u32 construct_count_;
+    big_side_effect_vtable() { construct_count_++; }
+    virtual ~big_side_effect_vtable() { construct_count_--; }
+    virtual int id() { return 4; }
+private:
+    char b[1024 * 2];
+};
+u32 big_side_effect_vtable::construct_count_ = 0;
 
 s32 shm_ptr_base_test()
 {
@@ -108,6 +122,38 @@ s32 shm_ptr_fixed_test()
 
     }
     delete big_val;
+    return 0;
+}
+
+s32 shm_ptr_fix_with_test()
+{
+    static_assert(sizeof(big_side_effect_vtable) > 1024, "");
+    big_side_effect_vtable* sample = new big_side_effect_vtable;
+    big_side_effect_vtable* resumed = new big_side_effect_vtable;
+    ASSERT_TEST(big_side_effect_vtable::construct_count_ == 2);
+
+    u64 vtable_address = 0;
+    memcpy(&vtable_address, (char*)sample, sizeof(vtable_address));
+    // 模拟重新挂接之后失效的虚表指针
+    *(u64*)(char*)resumed = 1;
+
+    zshm_ptr<big_side_effect_vtable> resumed_ptr(resumed);
+    resumed_ptr.fix_vptr_with(vtable_address);
+
+    // 修复过程不构造同类型的临时对象
+    ASSERT_TEST(big_side_effect_vtable::construct_count_ == 2);
+    ASSERT_TEST(*(u64*)(char*)resumed == vtable_address);
+    ASSERT_TEST(resumed_ptr->id() == 4);
+    ASSERT_TEST(resumed->id() == 4);
+
+    // 虚表已经正确时不改动
+    resumed_ptr.fix_vptr_with(vtable_address);
+    ASSERT_TEST(*(u64*)(char*)resumed == vtable_address);
+    ASSERT_TEST(resumed_ptr->id() == 4);
+
+    delete resumed;
+    delete sample;
+    ASSERT_TEST(big_side_effect_vtable::construct_count_ == 0);
     return 0;
 }
 
@@ -176,6 +222,7 @@ int main(int argc, char *argv[])
 
     ASSERT_TEST(shm_ptr_base_test() == 0);
     ASSERT_TEST(shm_ptr_fixed_test() == 0);
+    ASSERT_TEST(shm_ptr_fix_with_test() == 0);
     ASSERT_TEST(shm_ptr_stress_test() == 0);
 
     
