@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=a9c1c346afddcd2563bbd1640882ca540b98a3ae
-last_date(./src)=2026-12-17 10:55:38 +0800
+last_sha1(./src)=e203d76f25cd0c902195b11c4198176b1eec4106
+last_date(./src)=2026-12-19 17:39:04 +0800
 
 git log -1 --stat ./src:
-commit a9c1c346afddcd2563bbd1640882ca540b98a3ae Author: zsummer <yawei.zhang@foxmail.com> Date: Tue Sep 8 22:03:41 2026 +0800 docs(zjps): update comment on multi-level pathfinding performance src/include/zjps.h | 2 +- 1 file changed, 1 insertion(+), 1 deletion(-)
+commit e203d76f25cd0c902195b11c4198176b1eec4106 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 19 17:39:04 2026 +0800 fix(zshm): 使用 MAP_NORESERVE 延迟物理内存占用并新增不构造临时对象的虚表修复接口 src/include/zshm_loader.h | 7 ++++++- src/include/zshm_ptr.h | 11 +++++++++++ 2 files changed, 17 insertions(+), 1 deletion(-)

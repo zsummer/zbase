@@ -119,6 +119,17 @@ public:
         return obj_;
     }
 
+    // 用调用方给出的虚表地址修复 避免构造与析构同类型临时对象
+    // 对象的构造与析构有副作用时 由调用方从已有的同类型对象取得虚表地址
+    void fix_vptr_with(u64 vtable_adress)
+    {
+        u64 obj_vtable_adrees = *reinterpret_cast<u64*>(reinterpret_cast<char*>(obj_));
+        if (obj_vtable_adrees != vtable_adress)
+        {
+            memcpy((char*)obj_, &vtable_adress, sizeof(vtable_adress));
+        }
+    }
+
     
     template<class _Ty = InstType>
     typename std::enable_if<!std::is_polymorphic<_Ty>::value, _Ty>::type* fix_vptr()
