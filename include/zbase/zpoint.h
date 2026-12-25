@@ -73,9 +73,12 @@ public:
     zpoint & operator =(const zpoint & v3) = default;
 
     void reset() { x = 0.0f; y = 0.0f; z = 0.0f; }
+    void set(float fx, float fy, float fz) { x = fx; y = fy; z = fz; }
 
     bool is_zero(float prcs = kLowPrecision) const { return fabs(x) < prcs && fabs(y) < prcs && fabs(z) < prcs; }
     bool is_valid() const { return !std::isnan(x) && !std::isnan(y) && !std::isnan(z) && !std::isinf(x) && !std::isinf(y) && !std::isinf(z); }
+    bool is_equal(const zpoint& v, float prcs = kLowPrecision) const { return fabs(x - v.x) < prcs && fabs(y - v.y) < prcs && fabs(z - v.z) < prcs; }
+    bool is_equal_2d(const zpoint& v, float prcs = kLowPrecision) const { return fabs(x - v.x) < prcs && fabs(y - v.y) < prcs; }
 
     float dot(const zpoint& v) const { return x * v.x + y * v.y + z * v.z; };
     float dot_2d(const zpoint& v) const { return x * v.x + y * v.y; };
@@ -98,14 +101,34 @@ public:
     float distance()const { return length(); }
     float distance_2d()const { return length_2d(); }
 
+    float square_distance_to(const zpoint& v) const
+    {
+        float dx = x - v.x;
+        float dy = y - v.y;
+        float dz = z - v.z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+    float square_distance_to_2d(const zpoint& v) const
+    {
+        float dx = x - v.x;
+        float dy = y - v.y;
+        return dx * dx + dy * dy;
+    }
+    float distance_to(const zpoint& v) const { return sqrtf(square_distance_to(v)); }
+    float distance_to_2d(const zpoint& v) const { return sqrtf(square_distance_to_2d(v)); }
+
 
     bool normalize();
+    bool is_normalized(float prcs = kLowPrecision) const { return fabs(square_length() - 1.0f) < prcs; }
     zpoint const_normalize() const { zpoint ret = *this; ret.normalize(); return ret; }
+    zpoint safe_normalize() const { zpoint ret = *this; if (!ret.normalize()) { ret.reset(); } return ret; }
 
     bool normalize_2d(){ z = 0.0f; return normalize(); }
     zpoint const_normalize_2d() const { zpoint ret = *this; ret.normalize_2d(); return ret; }
+    zpoint safe_normalize_2d() const { zpoint ret = *this; if (!ret.normalize_2d()) { ret.reset(); } return ret; }
 
     bool from_angle(float angle);
+    float to_angle() const;
     float to_agnle() const;
     bool from_uv(float u, float v);
 
@@ -119,6 +142,7 @@ public:
         return zpoint(cos(kPI * v) * cos(kPI * u), sin(kPI * v) * cos(kPI * u), sin(kPI * v));
     }
 
+    zpoint operator - () const { return { -x, -y, -z }; }
     zpoint operator + (const zpoint & v) const { return { x + v.x, y + v.y, z + v.z }; }
     zpoint & operator += (const zpoint & v) { x += v.x, y += v.y, z += v.z; return *this; }
     zpoint operator - (const zpoint & v) const { return { x - v.x, y - v.y, z - v.z }; }
@@ -168,20 +192,29 @@ inline bool zpoint::normalize()
 inline bool zpoint::from_angle(float angle)
 {
     float radian = angle * zpoint::kPerAnglePI;
-    x = cos(radian);
-    y = sin(radian);
+    x = cosf(radian);
+    y = sinf(radian);
     z = 0.0f;
     return true;
 }
 
+inline float zpoint::to_angle() const
+{
+    if (fabs(x) < zpoint::kFloatPrecision && fabs(y) < zpoint::kFloatPrecision)
+    {
+        return 0.0f;
+    }
+    float angle = atan2f(y, x) * zpoint::kPerPIAngle;
+    if (angle < 0.0f)
+    {
+        angle += 360.0f;
+    }
+    return angle;
+}
+
 inline float zpoint::to_agnle() const
 {
-    float radian = dot({ 1.0f, 0.0f, 0.0f });
-    if (y < 0.0f)
-    {
-        return (zpoint::kPI * 2 - radian) * zpoint::kPerPIAngle;
-    }
-    return radian * zpoint::kPerPIAngle;
+    return to_angle();
 }
 
 inline bool zpoint::from_uv(float u, float v)

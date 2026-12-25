@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=c3205173cd773eb8b8c2d797850abadbb06b701e
-last_date(./src)=2026-12-25 22:08:22 +0800
+last_sha1(./src)=94743d73bbe22851966522fd4158f8ed161f3085
+last_date(./src)=2026-12-25 22:13:39 +0800
 
 git log -1 --stat ./src:
-commit c3205173cd773eb8b8c2d797850abadbb06b701e Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 22:08:22 2026 +0800 feat(zdate): 新增日期时间工具及测试 - 新增 zdate.h，提供闰年判断、月份天数、时间戳与日历互转、星期及各时间起点、格式化解析、当前/单调时钟接口 - 新增 zdate_test 单元测试覆盖日历、星期、格式化与解析 - 在 CMake CI 工作流中加入 zdate_test 运行 src/include/zdate.h | 843 ++++++++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 843 insertions(+)
+commit 94743d73bbe22851966522fd4158f8ed161f3085 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 22:13:39 2026 +0800 feat(zpoint): 新增向量比较、距离与角度计算接口 添加 set、is_equal、distance_to、safe_normalize 及一元取负等接口，修复 to_angle 计算逻辑并补充单元测试。 src/include/zpoint.h | 47 ++++++++++++++++++++++++++++++++++++++++------- 1 file changed, 40 insertions(+), 7 deletions(-)
