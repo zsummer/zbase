@@ -52,6 +52,7 @@ jobs:
         ./zmd5_test
         ./zmem_pool_test
         ./zpoint_test
+        ./zrandom_test
         ./zring_buffer_test
         ./zring_history_test
         ./zsingle_test
