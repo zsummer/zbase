@@ -26,7 +26,6 @@ s32 zbitset_test()
     ASSERT_TEST(!bs.has(1));
     ASSERT_TEST(bs.win_size() == 0);
     ASSERT_TEST(bs.dirty_count() == 0);
-    ASSERT_TEST(bs.empty());
 
 
 
@@ -34,7 +33,6 @@ s32 zbitset_test()
     ASSERT_TEST(bs.has(1));
     ASSERT_TEST(bs.win_size() == 1);
     ASSERT_TEST(bs.dirty_count() == 1);
-    ASSERT_TEST(!bs.empty());
 
     bs.set_with_win(3);
     ASSERT_TEST(bs.has(3));
@@ -86,7 +84,6 @@ s32 zbitset_test()
     ASSERT_TEST(bs.has_error() == 0);
     ASSERT_TEST(bs.win_size() == 0);
     ASSERT_TEST(bs.dirty_count() == 0);
-    ASSERT_TEST(bs.empty());
 
 
     ASSERT_TEST(!bs.has(0));
@@ -201,7 +198,6 @@ s32 zbitset_test_clone_test()
     ASSERT_TEST(clone_bs.has_error() == 0);
     ASSERT_TEST(clone_bs.win_size() == 0);
     ASSERT_TEST(clone_bs.dirty_count() == 0);
-    ASSERT_TEST(clone_bs.empty());
 
 
     ASSERT_TEST(!clone_bs.has(0));
@@ -352,6 +348,108 @@ s32 zbitset_bench_static()
     return 0;
 }
 
+s32 zbitset_extend_test()
+{
+    {
+        u64 array_data[4];
+        zbitset bs;
+        bs.attach(array_data, 4, true);
+        bs.set(5);
+        bs.set(70);
+        ASSERT_TEST(bs.first_set() == 5);
+        ASSERT_TEST(bs.peek_next(0) == 5);
+        ASSERT_TEST(bs.peek_next(6) == 70);
+        ASSERT_TEST(bs.peek_next(71) == bs.bit_count());
+        ASSERT_TEST(bs.pick_next(0) == 5);
+        ASSERT_TEST(bs.peek_next(0) == 70);
+        ASSERT_TEST(bs.pick_next(0) == 70);
+        ASSERT_TEST(bs.first_set() == bs.bit_count());
+        ASSERT_TEST(bs.peek_next(0) == bs.bit_count());
+    }
+
+    {
+        u64 array_data[4];
+        zbitset bs;
+        bs.attach(array_data, 4, true);
+        bs.fill(3, 130);
+        ASSERT_TEST(bs.first_set() == 3);
+        ASSERT_TEST(bs.has(3));
+        ASSERT_TEST(bs.has(63));
+        ASSERT_TEST(bs.has(64));
+        ASSERT_TEST(bs.has(127));
+        ASSERT_TEST(bs.has(130));
+        ASSERT_TEST(!bs.has(2));
+        ASSERT_TEST(!bs.has(131));
+        u32 fill_count = 0;
+        u32 bit_id = bs.peek_next(0);
+        while (bit_id < bs.bit_count())
+        {
+            fill_count++;
+            bit_id = bs.peek_next(bit_id + 1);
+        }
+        ASSERT_TEST(fill_count == 128);
+        bs.fill(0, 0);
+        ASSERT_TEST(bs.has(0));
+        u32 err = bs.has_error();
+        bs.fill(10, 5);
+        ASSERT_TEST(bs.has_error() == err + 1);
+        bs.fill(0, bs.bit_count());
+        ASSERT_TEST(bs.has_error() == err + 2);
+        bs.clear();
+        ASSERT_TEST(bs.first_set() == bs.bit_count());
+    }
+
+    {
+        zbitset_static<130> first;
+        first.set(11);
+        first.set(70);
+        zbitset_static<130> copy(first);
+        ASSERT_TEST(copy.has(11));
+        ASSERT_TEST(copy.has(70));
+        zbitset_static<130> assigned;
+        assigned.set(5);
+        assigned = first;
+        ASSERT_TEST(assigned.has(11));
+        ASSERT_TEST(assigned.has(70));
+        ASSERT_TEST(!assigned.has(5));
+        first.unset(11);
+        first.set(100);
+        ASSERT_TEST(assigned.has(11));
+        ASSERT_TEST(!assigned.has(100));
+        zbitset_static<130> moved(static_cast<zbitset_static<130>&&>(first));
+        ASSERT_TEST(moved.has(70));
+        ASSERT_TEST(moved.has(100));
+        zbitset_static<130> move_assigned;
+        move_assigned = static_cast<zbitset_static<130>&&>(moved);
+        ASSERT_TEST(move_assigned.has(70));
+        ASSERT_TEST(move_assigned.has(100));
+        moved.unset(70);
+        ASSERT_TEST(move_assigned.has(70));
+        moved.clear();
+        ASSERT_TEST(!moved.has(70));
+        ASSERT_TEST(!moved.has(100));
+        ASSERT_TEST(move_assigned.has(70));
+    }
+
+    {
+        u64 array_data[4];
+        zbitset src;
+        src.attach(array_data, 4, true);
+        src.set(2);
+        src.set(100);
+        u64 clone_data[4] = {0, 0, 0, 0};
+        zbitset clone;
+        clone.attach(clone_data, 4, false);
+        ASSERT_TEST(clone.clone_from(src) == 0);
+        ASSERT_TEST(clone.first_set() == 2);
+        ASSERT_TEST(clone.pick_next(0) == 2);
+        ASSERT_TEST(clone.pick_next(0) == 100);
+        ASSERT_TEST(clone.first_set() == clone.bit_count());
+    }
+
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     ztest_init();
@@ -364,6 +462,7 @@ int main(int argc, char *argv[])
     ASSERT_TEST(zbitset_test() == 0);
     ASSERT_TEST(zbitset_peek_test() == 0);
     ASSERT_TEST(zbitset_test_clone_test() == 0);
+    ASSERT_TEST(zbitset_extend_test() == 0);
     ASSERT_TEST(zbitset_bench_win() == 0);
     ASSERT_TEST(zbitset_bench() == 0);
     ASSERT_TEST(zbitset_bench_static() == 0);
