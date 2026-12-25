@@ -20,6 +20,7 @@
 #include <memory>
 #include <algorithm>
 #include <bitset>
+#include <cstring>
 
 
 //default use format compatible short type .  
@@ -118,7 +119,6 @@ public:
     u32 first_bit() const { return win_min_ < bit_count_ ? win_min_ * BIT_WIDE : 0; }
     u32 win_size() const { return win_max_ > win_min_ ? win_max_ - win_min_ : 0; }
     u32 dirty_count() const { return dirty_count_; }
-    bool empty() const { return dirty_count_ == 0; }
 private:
     u32 win_min() const { return win_min_; }
     u32 win_max() const { return win_max_; }
@@ -129,6 +129,7 @@ public:
         array_size_ = 0;
         bit_count_ = 0;
         has_error_ = 0;
+        dirty_count_ = 0;
         win_min_ = 0;
         win_max_ = 0;
     }
@@ -265,6 +266,19 @@ public:
     }
 
 
+    void fill(u32 start_index, u32 end_index)
+    {
+        if (start_index > end_index || end_index >= bit_count_)
+        {
+            has_error_++;
+            return;
+        }
+        for (u32 index = start_index; index <= end_index; index++)
+        {
+            set(index);
+        }
+    }
+
     bool has(u32 index) const
     {
         if (index >= bit_count_)
@@ -343,6 +357,10 @@ public:
     {
         return peek_next_impl(bit_id, array_size_);
     }
+    u32 first_set() const
+    {
+        return peek_next(0);
+    }
 
 
 private:
@@ -371,6 +389,28 @@ public:
     zbitset_static(const zbitset_static<_BitCount>& other) :zbitset_static()
     {
         clone_from(other);
+    }
+    zbitset_static& operator=(const zbitset_static<_BitCount>& other)
+    {
+        if (this != &other)
+        {
+            attach(bitmap_, kArraySize, false);
+            clone_from(other);
+        }
+        return *this;
+    }
+    zbitset_static(zbitset_static<_BitCount>&& other) : zbitset_static()
+    {
+        clone_from(other);
+    }
+    zbitset_static& operator=(zbitset_static<_BitCount>&& other)
+    {
+        if (this != &other)
+        {
+            attach(bitmap_, kArraySize, false);
+            clone_from(other);
+        }
+        return *this;
     }
 private:
     u64 bitmap_[kArraySize];

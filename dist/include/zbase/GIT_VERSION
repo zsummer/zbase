@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=baa96832624eea7f2b3ec4eeb6ae56f47d900b76
-last_date(./src)=2026-12-25 16:25:57 +0800
+last_sha1(./src)=39aa1e9189141d05565098dcebc19268795ad60c
+last_date(./src)=2026-12-25 20:32:28 +0800
 
 git log -1 --stat ./src:
-commit baa96832624eea7f2b3ec4eeb6ae56f47d900b76 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 16:25:57 2026 +0800 update zjps src/include/zjps.h | 122 ++++++++++++++++++++++++++++++++++++++++------------- 1 file changed, 93 insertions(+), 29 deletions(-)
+commit 39aa1e9189141d05565098dcebc19268795ad60c Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 20:32:28 2026 +0800 feat(zbitset): 新增 fill、first_set 及 static 拷贝移动构造 移除 empty 方法，clear 时重置 dirty_count，并为 zbitset_static 增加拷贝/移动赋值与构造支持，补充相应单元测试。 src/include/zbitset.h | 42 +++++++++++++++++++++++++++++++++++++++++- 1 file changed, 41 insertions(+), 1 deletion(-)
