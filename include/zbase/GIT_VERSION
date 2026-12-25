@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=94743d73bbe22851966522fd4158f8ed161f3085
-last_date(./src)=2026-12-25 22:13:39 +0800
+last_sha1(./src)=afd109592c652a0d8df2b990a4d03fac904c19c4
+last_date(./src)=2026-12-25 22:36:32 +0800
 
 git log -1 --stat ./src:
-commit 94743d73bbe22851966522fd4158f8ed161f3085 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 22:13:39 2026 +0800 feat(zpoint): 新增向量比较、距离与角度计算接口 添加 set、is_equal、distance_to、safe_normalize 及一元取负等接口，修复 to_angle 计算逻辑并补充单元测试。 src/include/zpoint.h | 47 ++++++++++++++++++++++++++++++++++++++++------- 1 file changed, 40 insertions(+), 7 deletions(-)
+commit afd109592c652a0d8df2b990a4d03fac904c19c4 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 22:36:32 2026 +0800 feat(zarray,zvector): 新增有序查找与去重插入接口 为 zarray 和 zvector 添加 sorted_insert_unique、sorted_find、sorted_contains、sorted_erase 接口，支持自定义比较器，并补充相应单元测试。 src/include/zarray.h | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++ src/include/zvector.h | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++ 2 files changed, 154 insertions(+)

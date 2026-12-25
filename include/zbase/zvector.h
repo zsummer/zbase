@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <memory>
 #include <algorithm>
+#include <functional>
 #include <cstring>
 
 //default use format compatible short type .  
@@ -545,6 +546,82 @@ public:
     iterator sorted_insert(const _Ty& value, _Comp comp)
     {
         return insert(std::lower_bound(begin(), end(), value, comp), value);
+    }
+
+    iterator sorted_insert_unique(const _Ty& value)
+    {
+        return sorted_insert_unique(value, std::less<_Ty>());
+    }
+
+    template<class _Comp>
+    iterator sorted_insert_unique(const _Ty& value, _Comp comp)
+    {
+        iterator it = std::lower_bound(begin(), end(), value, comp);
+        if (it != end() && !comp(value, *it))
+        {
+            return it;
+        }
+        return insert(it, value);
+    }
+
+    iterator sorted_find(const _Ty& value)
+    {
+        return sorted_find(value, std::less<_Ty>());
+    }
+
+    template<class _Comp>
+    iterator sorted_find(const _Ty& value, _Comp comp)
+    {
+        iterator it = std::lower_bound(begin(), end(), value, comp);
+        if (it != end() && !comp(value, *it))
+        {
+            return it;
+        }
+        return end();
+    }
+
+    const_iterator sorted_find(const _Ty& value) const
+    {
+        return sorted_find(value, std::less<_Ty>());
+    }
+
+    template<class _Comp>
+    const_iterator sorted_find(const _Ty& value, _Comp comp) const
+    {
+        const_iterator it = std::lower_bound(begin(), end(), value, comp);
+        if (it != end() && !comp(value, *it))
+        {
+            return it;
+        }
+        return end();
+    }
+
+    bool sorted_contains(const _Ty& value) const
+    {
+        return sorted_contains(value, std::less<_Ty>());
+    }
+
+    template<class _Comp>
+    bool sorted_contains(const _Ty& value, _Comp comp) const
+    {
+        return sorted_find(value, comp) != end();
+    }
+
+    bool sorted_erase(const _Ty& value)
+    {
+        return sorted_erase(value, std::less<_Ty>());
+    }
+
+    template<class _Comp>
+    bool sorted_erase(const _Ty& value, _Comp comp)
+    {
+        iterator it = sorted_find(value, comp);
+        if (it == end())
+        {
+            return false;
+        }
+        erase(it);
+        return true;
     }
 
     template<class Iter>
