@@ -51,6 +51,8 @@ jobs:
         ./zlist_ext_test
         ./zmem_pool_test
         ./zpoint_test
+        ./zring_buffer_test
+        ./zring_history_test
         ./zsingle_test
         ./zstream_test
         ./ztrace_test
