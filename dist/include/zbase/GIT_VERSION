@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=7feaa1fc3bb254789b0afb1d47249a76591003d9
-last_date(./src)=2026-12-25 20:54:55 +0800
+last_sha1(./src)=37ec3edf2914ff1bf4ebdc247b0e0d0de7cccb4c
+last_date(./src)=2026-12-25 21:06:04 +0800
 
 git log -1 --stat ./src:
-commit 7feaa1fc3bb254789b0afb1d47249a76591003d9 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 20:54:55 2026 +0800 feat(ring): 新增环形缓冲与历史环形结构 添加 zring_buffer 无锁环形缓冲与 zring_history 历史记录环形容器，并提供对应单元测试，同时在 CI 工作流中执行新测试。 src/include/zring_buffer.h | 238 ++++++++++++++++++++++++++++++++++++++++++++ src/include/zring_history.h | 127 +++++++++++++++++++++++ 2 files changed, 365 insertions(+)
+commit 37ec3edf2914ff1bf4ebdc247b0e0d0de7cccb4c Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 21:06:04 2026 +0800 feat(zmd5): 新增 MD5 摘要工具及测试 实现 zmd5 哈希上下文，支持流式更新、类型化更新、摘要输出与十六进制转换； 新增测试用例并接入 CMake 测试流程。 src/include/zmd5.h | 335 +++++++++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 335 insertions(+)
