@@ -187,6 +187,8 @@ static s32 zjps_set_rect_test()
 
 static s32 zjps_set_triangle_test()
 {
+    // set_triangle_cell 走保守光栅化: 三角形与格子矩形有任何重叠就标记.
+    // 期望值这里按格子角点直接解析求解, 不复刻实现里的 SAT.
     zjps_grid grid;
     ASSERT_TEST(grid.init(1, 20, 20, kCellSize, false) == 0, "tri init fail");
     zpoint a(0.0f, 0.0f, 0.0f);
@@ -200,14 +202,15 @@ static s32 zjps_set_triangle_test()
     {
         for (s32 x = 0; x < 20; x++)
         {
-            f32 cx = ((f32)x + 0.5f) * kCellSize;
-            f32 cy = ((f32)y + 0.5f) * kCellSize;
-            bool expect = (cx + cy <= 600.0f);
+            // 三角形是 {x>=0, y>=0, x+y<=600}, 格子里 x+y 最小的点就是左下角
+            f32 lo_x = (f32)x * kCellSize;
+            f32 lo_y = (f32)y * kCellSize;
+            bool expect = (lo_x + lo_y <= 600.0f);
             ASSERT_TEST(grid.cell_walkable(0, x, y) == expect, "tri mismatch x=", x, " y=", y);
             if (grid.cell_walkable(0, x, y)) cnt++;
         }
     }
-    ASSERT_TEST(cnt == 78, "tri cnt=", cnt);
+    ASSERT_TEST(cnt == 91, "tri cnt=", cnt);
 
     zjps_grid g2;
     ASSERT_TEST(g2.init(1, 20, 20, kCellSize, false) == 0, "tri init2 fail");
@@ -220,17 +223,27 @@ static s32 zjps_set_triangle_test()
     {
         for (s32 x = 0; x < 20; x++)
         {
-            f32 cx = ((f32)x + 0.5f) * kCellSize;
-            f32 cy = ((f32)y + 0.5f) * kCellSize;
-            if (cx + cy >= 600.0f && cx <= 600.0f && cy <= 600.0f)
-            {
-                ASSERT_TEST(g2.cell_walkable(0, x, y), "reverse tri missing x=", x, " y=", y);
-                cnt2++;
-            }
+            // 三角形是 {x<=600, y<=600, x+y>=600}, 把格子右上角先夹进前两个半平面, 再看 x+y 够不够
+            f32 lo_x = (f32)x * kCellSize;
+            f32 lo_y = (f32)y * kCellSize;
+            f32 cap_x = lo_x + kCellSize < 600.0f ? lo_x + kCellSize : 600.0f;
+            f32 cap_y = lo_y + kCellSize < 600.0f ? lo_y + kCellSize : 600.0f;
+            bool expect = lo_x <= 600.0f && lo_y <= 600.0f && cap_x + cap_y >= 600.0f;
+            ASSERT_TEST(g2.cell_walkable(0, x, y) == expect, "reverse tri mismatch x=", x, " y=", y);
+            if (g2.cell_walkable(0, x, y)) cnt2++;
         }
     }
-    ASSERT_TEST(cnt2 == 78, "reverse tri cnt=", cnt2);
-    ASSERT_TEST(g2.set_triangle_cell(0, a, b, b, true) == -1, "degenerate tri expect -1");
+    ASSERT_TEST(cnt2 == 114, "reverse tri cnt=", cnt2);
+    // 退化输入按点/线段保守光栅化: a,b,b 是线段 (0,0)-(600,0), 触达的行0列0..12被标记
+    version = g2.map_version();
+    ASSERT_TEST(g2.set_triangle_cell(0, a, b, b, true) == 0, "degenerate tri should rasterize as segment");
+    ASSERT_TEST(g2.map_version() > version, "segment should bump version");
+    for (s32 x = 0; x <= 12; x++)
+    {
+        ASSERT_TEST(g2.cell_walkable(0, x, 0), "segment row0 missing x=", x);
+    }
+    ASSERT_TEST(!g2.cell_walkable(0, 13, 0), "segment should not reach x=13");
+    ASSERT_TEST(!g2.cell_walkable(0, 0, 1), "segment should stay on row0");
     version = g2.map_version();
     ASSERT_TEST(g2.set_triangle_cell(0, ra, rb, rc, true) == 0, "tri idempotent fail");
     ASSERT_TEST(g2.map_version() == version, "tri idempotent should not bump");
@@ -240,6 +253,36 @@ static s32 zjps_set_triangle_test()
     ASSERT_TEST(g2.light_dirty() > 0, "tri should dirty lines");
     ASSERT_TEST(g2.build_jps_light() == 0, "tri repair fail");
     ASSERT_TEST(g2.light_dirty() == 0, "tri dirty after repair");
+
+    // 亚格子薄墙: 整体夹在两排格心之间, 中心采样会一格都标不上, 保守光栅化必须封住整行
+    zjps_grid g3;
+    ASSERT_TEST(g3.init(1, 12, 6, kCellSize, true) == 0, "thin init fail");
+    f32 wall_lo = kCellSize * 0.6f;
+    f32 wall_hi = kCellSize * 0.9f;
+    f32 wall_far = kCellSize * 12.0f;
+    ASSERT_TEST(g3.set_triangle_cell(0, zpoint(0.0f, wall_lo, 0.0f), zpoint(wall_far, wall_lo, 0.0f), zpoint(wall_far, wall_hi, 0.0f), false) == 0, "thin wall lower fail");
+    ASSERT_TEST(g3.set_triangle_cell(0, zpoint(0.0f, wall_lo, 0.0f), zpoint(wall_far, wall_hi, 0.0f), zpoint(0.0f, wall_hi, 0.0f), false) == 0, "thin wall upper fail");
+    for (s32 x = 0; x < 12; x++)
+    {
+        ASSERT_TEST(!g3.cell_walkable(0, x, 0), "thin wall gap at x=", x);
+    }
+    std::vector<s32> thin_path;
+    ASSERT_TEST(g3.find_path(0, 0, 0, 0, 0, 5, thin_path) != 0, "thin wall should seal the row");
+
+    // 单点三角形落在格角上, 闭接触的四个格子全部标记
+    zjps_grid g4;
+    ASSERT_TEST(g4.init(1, 4, 4, kCellSize, false) == 0, "point init fail");
+    ASSERT_TEST(g4.set_triangle_cell(0, zpoint(50.0f, 50.0f, 0.0f), zpoint(50.0f, 50.0f, 0.0f), zpoint(50.0f, 50.0f, 0.0f), true) == 0, "point tri fail");
+    ASSERT_TEST(g4.cell_walkable(0, 0, 0) && g4.cell_walkable(0, 1, 0) && g4.cell_walkable(0, 0, 1) && g4.cell_walkable(0, 1, 1), "point should touch 4 corner cells");
+    ASSERT_TEST(!g4.cell_walkable(0, 2, 0) && !g4.cell_walkable(0, 0, 2) && !g4.cell_walkable(0, 2, 2), "point should not spread");
+
+    // 对角线段共线退化, 端点压在格线上, 标记闭接触的 7 格
+    zjps_grid g5;
+    ASSERT_TEST(g5.init(1, 4, 4, kCellSize, false) == 0, "diag init fail");
+    ASSERT_TEST(g5.set_triangle_cell(0, zpoint(0.0f, 0.0f, 0.0f), zpoint(100.0f, 100.0f, 0.0f), zpoint(100.0f, 100.0f, 0.0f), true) == 0, "diag tri fail");
+    ASSERT_TEST(g5.cell_walkable(0, 0, 0) && g5.cell_walkable(0, 1, 0) && g5.cell_walkable(0, 0, 1), "diag corner cells fail");
+    ASSERT_TEST(g5.cell_walkable(0, 1, 1) && g5.cell_walkable(0, 2, 1) && g5.cell_walkable(0, 1, 2) && g5.cell_walkable(0, 2, 2), "diag tail cells fail");
+    ASSERT_TEST(!g5.cell_walkable(0, 2, 0) && !g5.cell_walkable(0, 0, 2), "diag should not mark off-diagonal cells");
     return 0;
 }
 
