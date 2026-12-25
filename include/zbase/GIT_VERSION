@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=39aa1e9189141d05565098dcebc19268795ad60c
-last_date(./src)=2026-12-25 20:32:28 +0800
+last_sha1(./src)=7feaa1fc3bb254789b0afb1d47249a76591003d9
+last_date(./src)=2026-12-25 20:54:55 +0800
 
 git log -1 --stat ./src:
-commit 39aa1e9189141d05565098dcebc19268795ad60c Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 20:32:28 2026 +0800 feat(zbitset): 新增 fill、first_set 及 static 拷贝移动构造 移除 empty 方法，clear 时重置 dirty_count，并为 zbitset_static 增加拷贝/移动赋值与构造支持，补充相应单元测试。 src/include/zbitset.h | 42 +++++++++++++++++++++++++++++++++++++++++- 1 file changed, 41 insertions(+), 1 deletion(-)
+commit 7feaa1fc3bb254789b0afb1d47249a76591003d9 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 20:54:55 2026 +0800 feat(ring): 新增环形缓冲与历史环形结构 添加 zring_buffer 无锁环形缓冲与 zring_history 历史记录环形容器，并提供对应单元测试，同时在 CI 工作流中执行新测试。 src/include/zring_buffer.h | 238 ++++++++++++++++++++++++++++++++++++++++++++ src/include/zring_history.h | 127 +++++++++++++++++++++++ 2 files changed, 365 insertions(+)
