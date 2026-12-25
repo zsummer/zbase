@@ -43,6 +43,7 @@ jobs:
         ./zbitset_test
         ./zclock_diagnostic_test
         ./zclock_test
+        ./zdate_test
         ./zformatter_test
         ./zforeach_base_test
         ./zforeach_adv_test
