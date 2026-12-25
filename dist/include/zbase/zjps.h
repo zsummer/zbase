@@ -693,46 +693,110 @@ inline s32 zjps_grid::set_triangle_cell(s32 layer, const zpoint& a, const zpoint
     {
         return -1;
     }
-    f32 area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-    if (area == 0.0f)
+    f32 lo_y = std::min({a.y, b.y, c.y});
+    f32 hi_y = std::max({a.y, b.y, c.y});
+    s32 y0 = (s32)ceilf(lo_y / cell_size_) - 1;
+    s32 y1 = (s32)floorf(hi_y / cell_size_);
+    if (y0 < 0)
     {
-        return -1;
+        y0 = 0;
     }
-    f32 lo_x = a.x < b.x ? a.x : b.x;
-    if (c.x < lo_x) lo_x = c.x;
-    f32 hi_x = a.x > b.x ? a.x : b.x;
-    if (c.x > hi_x) hi_x = c.x;
-    f32 lo_y = a.y < b.y ? a.y : b.y;
-    if (c.y < lo_y) lo_y = c.y;
-    f32 hi_y = a.y > b.y ? a.y : b.y;
-    if (c.y > hi_y) hi_y = c.y;
-    s32 x0 = (s32)ceilf(lo_x / cell_size_ - 0.5f);
-    s32 x1 = (s32)floorf(hi_x / cell_size_ - 0.5f);
-    s32 y0 = (s32)ceilf(lo_y / cell_size_ - 0.5f);
-    s32 y1 = (s32)floorf(hi_y / cell_size_ - 0.5f);
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 >= width_) x1 = width_ - 1;
-    if (y1 >= height_) y1 = height_ - 1;
-    if (x0 > x1 || y0 > y1)
+    if (y1 >= height_)
+    {
+        y1 = height_ - 1;
+    }
+    if (y0 > y1)
     {
         return 0;
     }
+
+    const zpoint* tri[3] = {&a, &b, &c};
     u8 next = walkable ? 1 : 0;
     bool changed = false;
+    s32 dirty_col_lo = width_;
+    s32 dirty_col_hi = -1;
     for (s32 y = y0; y <= y1; y++)
     {
-        f32 center_y = ((f32)y + 0.5f) * cell_size_;
+        f32 band_lo_y = (f32)y * cell_size_;
+        f32 band_hi_y = band_lo_y + cell_size_;
+        f32 span_lo_x = 0.0f;
+        f32 span_hi_x = 0.0f;
+        bool span_valid = false;
+        for (s32 e = 0; e < 3; e++)
+        {
+            const zpoint& from = *tri[e];
+            const zpoint& to = *tri[(e + 1) % 3];
+            f32 edge_lo_y = from.y < to.y ? from.y : to.y;
+            f32 edge_hi_y = from.y > to.y ? from.y : to.y;
+            if (edge_hi_y < band_lo_y || edge_lo_y > band_hi_y)
+            {
+                continue;
+            }
+            f32 clip_lo_y = edge_lo_y > band_lo_y ? edge_lo_y : band_lo_y;
+            f32 clip_hi_y = edge_hi_y < band_hi_y ? edge_hi_y : band_hi_y;
+            f32 edge_lo_x;
+            f32 edge_hi_x;
+            if (from.y == to.y)
+            {
+                edge_lo_x = from.x < to.x ? from.x : to.x;
+                edge_hi_x = from.x > to.x ? from.x : to.x;
+            }
+            else
+            {
+                f32 x_at_clip_lo = from.x + (to.x - from.x) * (clip_lo_y - from.y) / (to.y - from.y);
+                f32 x_at_clip_hi = from.x + (to.x - from.x) * (clip_hi_y - from.y) / (to.y - from.y);
+                edge_lo_x = x_at_clip_lo < x_at_clip_hi ? x_at_clip_lo : x_at_clip_hi;
+                edge_hi_x = x_at_clip_lo > x_at_clip_hi ? x_at_clip_lo : x_at_clip_hi;
+            }
+            if (!span_valid)
+            {
+                span_lo_x = edge_lo_x;
+                span_hi_x = edge_hi_x;
+                span_valid = true;
+            }
+            else
+            {
+                if (edge_lo_x < span_lo_x)
+                {
+                    span_lo_x = edge_lo_x;
+                }
+                if (edge_hi_x > span_hi_x)
+                {
+                    span_hi_x = edge_hi_x;
+                }
+            }
+        }
+        if (!span_valid)
+        {
+            continue;
+        }
+        //列区间取闭区间接触即标记 ceil再减一让左端只贴着span下界的列也算触达
+        s32 x0 = (s32)ceilf(span_lo_x / cell_size_) - 1;
+        s32 x1 = (s32)floorf(span_hi_x / cell_size_);
+        if (x0 < 0)
+        {
+            x0 = 0;
+        }
+        if (x1 >= width_)
+        {
+            x1 = width_ - 1;
+        }
+        if (x0 > x1)
+        {
+            continue;
+        }
+        if (x0 < dirty_col_lo)
+        {
+            dirty_col_lo = x0;
+        }
+        if (x1 > dirty_col_hi)
+        {
+            dirty_col_hi = x1;
+        }
         u8* row = cell_flag_.data() + cell_index(layer, 0, y);
         for (s32 x = x0; x <= x1; x++)
         {
-            f32 center_x = ((f32)x + 0.5f) * cell_size_;
-            f32 w0 = (b.x - a.x) * (center_y - a.y) - (center_x - a.x) * (b.y - a.y);
-            f32 w1 = (c.x - b.x) * (center_y - b.y) - (center_x - b.x) * (c.y - b.y);
-            f32 w2 = (a.x - c.x) * (center_y - c.y) - (center_x - c.x) * (a.y - c.y);
-            bool inside = (area > 0.0f) ? (w0 >= 0.0f && w1 >= 0.0f && w2 >= 0.0f)
-                                        : (w0 <= 0.0f && w1 <= 0.0f && w2 <= 0.0f);
-            if (inside && row[x] != next)
+            if (row[x] != next)
             {
                 row[x] = next;
                 changed = true;
@@ -750,7 +814,7 @@ inline s32 zjps_grid::set_triangle_cell(s32 layer, const zpoint& a, const zpoint
         {
             mark_light_dirty_row(layer, y);
         }
-        for (s32 x = x0; x <= x1; x++)
+        for (s32 x = dirty_col_lo; x <= dirty_col_hi; x++)
         {
             mark_light_dirty_col(layer, x);
         }
