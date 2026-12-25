@@ -333,6 +333,101 @@ s32 zsort_cross_validation_test()
     return 0;
 }
 
+template<class Container>
+s32 check_sorted_api()
+{
+    Container values;
+    ASSERT_TEST(values.sorted_find(1) == values.end());
+    ASSERT_TEST(!values.sorted_contains(1));
+    ASSERT_TEST(!values.sorted_erase(1));
+
+    typename Container::iterator it5 = values.sorted_insert_unique(5);
+    ASSERT_TEST(it5 != values.end() && *it5 == 5);
+    typename Container::iterator it1 = values.sorted_insert_unique(1);
+    ASSERT_TEST(it1 != values.end() && *it1 == 1);
+    typename Container::iterator it3 = values.sorted_insert_unique(3);
+    ASSERT_TEST(it3 != values.end() && *it3 == 3);
+    typename Container::iterator dup3 = values.sorted_insert_unique(3);
+    ASSERT_TEST(dup3 != values.end() && *dup3 == 3);
+    ASSERT_TEST(values.size() == 3);
+    ASSERT_TEST(values[0] == 1 && values[1] == 3 && values[2] == 5);
+
+    typename Container::iterator found3 = values.sorted_find(3);
+    ASSERT_TEST(found3 != values.end() && *found3 == 3);
+    ASSERT_TEST(values.sorted_find(4) == values.end());
+    ASSERT_TEST(values.sorted_contains(5));
+    ASSERT_TEST(!values.sorted_contains(4));
+
+    const Container& const_values = values;
+    typename Container::const_iterator const_found = const_values.sorted_find(1);
+    ASSERT_TEST(const_found != const_values.end() && *const_found == 1);
+    ASSERT_TEST(const_values.sorted_find(7) == const_values.end());
+    ASSERT_TEST(const_values.sorted_contains(3));
+
+    ASSERT_TEST(values.sorted_erase(3));
+    ASSERT_TEST(!values.sorted_erase(3));
+    ASSERT_TEST(values.size() == 2);
+    ASSERT_TEST(values[0] == 1 && values[1] == 5);
+    ASSERT_TEST(!values.sorted_contains(3));
+
+    std::greater<int> comp;
+    Container desc;
+    ASSERT_TEST(desc.sorted_insert_unique(5, comp) != desc.end());
+    ASSERT_TEST(desc.sorted_insert_unique(1, comp) != desc.end());
+    ASSERT_TEST(desc.sorted_insert_unique(3, comp) != desc.end());
+    ASSERT_TEST(desc.sorted_insert_unique(3, comp) != desc.end());
+    ASSERT_TEST(desc.size() == 3);
+    ASSERT_TEST(desc[0] == 5 && desc[1] == 3 && desc[2] == 1);
+    typename Container::iterator desc_found = desc.sorted_find(3, comp);
+    ASSERT_TEST(desc_found != desc.end() && *desc_found == 3);
+    ASSERT_TEST(desc.sorted_find(2, comp) == desc.end());
+    ASSERT_TEST(desc.sorted_contains(1, comp));
+    ASSERT_TEST(!desc.sorted_contains(2, comp));
+    ASSERT_TEST(desc.sorted_erase(3, comp));
+    ASSERT_TEST(!desc.sorted_erase(3, comp));
+    ASSERT_TEST(desc.size() == 2);
+    ASSERT_TEST(desc[0] == 5 && desc[1] == 1);
+    return 0;
+}
+
+template<class Container>
+s32 check_sorted_api_full()
+{
+    Container values;
+    ASSERT_TEST(values.sorted_insert_unique(2) != values.end());
+    ASSERT_TEST(values.sorted_insert_unique(1) != values.end());
+    ASSERT_TEST(values.sorted_insert_unique(3) != values.end());
+    ASSERT_TEST(values.full());
+    typename Container::iterator dup2 = values.sorted_insert_unique(2);
+    ASSERT_TEST(dup2 != values.end() && *dup2 == 2);
+    ASSERT_TEST(values.size() == 3);
+    ASSERT_TEST(values.sorted_insert_unique(4) == values.end());
+    ASSERT_TEST(values.size() == 3);
+    ASSERT_TEST(values.sorted_erase(2));
+    ASSERT_TEST(values.size() == 2);
+    ASSERT_TEST(values.sorted_insert_unique(4) != values.end());
+    ASSERT_TEST(values.size() == 3);
+    ASSERT_TEST(values[0] == 1 && values[1] == 3 && values[2] == 4);
+    return 0;
+}
+
+s32 zsort_sorted_api_coverage_test()
+{
+    LogInfo() << "---- zsort_sorted_api_coverage_test begin ----";
+    using array_type = zarray<int, 100>;
+    using fixed_vector_type = zvector<int, 100, 100>;
+    using dynamic_vector_type = zvector<int, 100, 0>;
+    using full_array_type = zarray<int, 3>;
+    using full_vector_type = zvector<int, 3, 3>;
+    ASSERT_TEST(check_sorted_api<array_type>() == 0);
+    ASSERT_TEST(check_sorted_api<fixed_vector_type>() == 0);
+    ASSERT_TEST(check_sorted_api<dynamic_vector_type>() == 0);
+    ASSERT_TEST(check_sorted_api_full<full_array_type>() == 0);
+    ASSERT_TEST(check_sorted_api_full<full_vector_type>() == 0);
+    LogInfo() << "---- zsort_sorted_api_coverage_test passed ----";
+    return 0;
+}
+
 // ============================================================================
 // 性能测试: 多量级对比 (100 / 1000 / 10000)
 // ============================================================================
@@ -455,6 +550,7 @@ int main(int argc, char *argv[])
     ASSERT_TEST(zsort_raii_coverage_test() == 0);
 
     ASSERT_TEST(zsort_cross_validation_test() == 0);
+    ASSERT_TEST(zsort_sorted_api_coverage_test() == 0);
 
     // 性能测试: 100 / 1000 / 10000
     init_bench_rand_data();
