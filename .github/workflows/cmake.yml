@@ -49,6 +49,7 @@ jobs:
         ./zforeach_mempool_test
         ./zhash_map_test
         ./zlist_ext_test
+        ./zmd5_test
         ./zmem_pool_test
         ./zpoint_test
         ./zring_buffer_test
