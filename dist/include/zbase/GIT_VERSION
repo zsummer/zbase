@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=37ec3edf2914ff1bf4ebdc247b0e0d0de7cccb4c
-last_date(./src)=2026-12-25 21:06:04 +0800
+last_sha1(./src)=ac119a9168da52bcad07e2a9ef6a6ccfcc75409c
+last_date(./src)=2026-12-25 21:13:43 +0800
 
 git log -1 --stat ./src:
-commit 37ec3edf2914ff1bf4ebdc247b0e0d0de7cccb4c Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 21:06:04 2026 +0800 feat(zmd5): 新增 MD5 摘要工具及测试 实现 zmd5 哈希上下文，支持流式更新、类型化更新、摘要输出与十六进制转换； 新增测试用例并接入 CMake 测试流程。 src/include/zmd5.h | 335 +++++++++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 335 insertions(+)
+commit ac119a9168da52bcad07e2a9ef6a6ccfcc75409c Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 21:13:43 2026 +0800 feat(zrandom): 新增随机数工具及测试 src/include/zrandom.h | 255 ++++++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 255 insertions(+)
