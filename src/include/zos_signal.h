@@ -299,12 +299,12 @@ inline s32 zos_signal::install_native(int signal_id, simple_handler simple, exte
     else if (simple != nullptr)
     {
         action.sa_handler = linux_simple_dispatch;
-        action.sa_flags = 0;
+        action.sa_flags = SA_RESTART;
     }
     else
     {
         action.sa_sigaction = linux_extended_dispatch;
-        action.sa_flags = SA_SIGINFO;
+        action.sa_flags = SA_SIGINFO | SA_RESTART;
     }
     if (sigaction(native, &action, nullptr) != 0)
     {
