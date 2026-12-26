@@ -41,6 +41,9 @@ public:
         kSigIll = 8,
         kSigBus = 9,
         kSigTerm = 10,
+        kSigAlrm = 11,
+        kSigSys = 12,
+        kSigTrap = 13,
     };
 
     typedef void (*simple_handler)(int signal_id);
@@ -71,7 +74,7 @@ private:
 
     struct signal_registry
     {
-        signal_slot slots[kSigTerm + 1];
+        signal_slot slots[kSigTrap + 1];
     };
 
     static signal_registry& registry();
@@ -104,7 +107,7 @@ inline zos_signal::signal_registry& zos_signal::registry()
 
 inline bool zos_signal::is_valid_signal(int signal_id)
 {
-    return signal_id >= kSigHup && signal_id <= kSigTerm;
+    return signal_id >= kSigHup && signal_id <= kSigTrap;
 }
 
 inline s32 zos_signal::dispatch_local(int signal_id, const void* platform_info, void* platform_context)
@@ -191,6 +194,12 @@ inline int zos_signal::native_signal(int signal_id)
         return SIGBUS;
     case kSigTerm:
         return SIGTERM;
+    case kSigAlrm:
+        return SIGALRM;
+    case kSigSys:
+        return SIGSYS;
+    case kSigTrap:
+        return SIGTRAP;
     default:
         return 0;
     }
@@ -220,6 +229,12 @@ inline int zos_signal::abstract_signal(int native)
         return kSigBus;
     case SIGTERM:
         return kSigTerm;
+    case SIGALRM:
+        return kSigAlrm;
+    case SIGSYS:
+        return kSigSys;
+    case SIGTRAP:
+        return kSigTrap;
     default:
         return 0;
     }

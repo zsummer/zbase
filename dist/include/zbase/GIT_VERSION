@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=1d7dcb38d53e3de6833048ea5a1904a2bd8d8513
-last_date(./src)=2026-12-26 22:21:15 +0800
+last_sha1(./src)=4bf29391b664b6f4550057d69fb37c7e36fac583
+last_date(./src)=2026-12-26 23:46:02 +0800
 
 git log -1 --stat ./src:
-commit 1d7dcb38d53e3de6833048ea5a1904a2bd8d8513 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 22:21:15 2026 +0800 feat(process): 新增基于原始参数数组的捕获接口 - zos_process 新增 run_capture 重载，支持 const char* 数组与 zformatter 输出，避免动态分配 - zos_symbol::demangle 新增带缓冲区大小的版本，字符串接口改为按需扩容 - 补充缓冲区过小与错误场景的测试用例 src/include/zos_process.h | 251 ++++++++++++++++++++++++++++++++-------------- src/include/zos_symbol.h | 91 ++++++++++++++--- 2 files changed, 252 insertions(+), 90 deletions(-)
+commit 4bf29391b664b6f4550057d69fb37c7e36fac583 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 23:46:02 2026 +0800 feat: 新增缓冲区重载并精简接口 - zos_path 增加 basename 与 executable_path 的缓冲区重载 - zos_signal 新增 kSigAlrm、kSigSys、kSigTrap 信号支持 - zos_process 移除冗余 run_capture 重载，入参改用 zarray - zos_symbol::demangle 复用输出缓冲区避免重复分配 - 补充对应单元测试 src/include/zos_path.h | 176 +++++++++++++++++++++++++++------------------- src/include/zos_process.h | 45 ++++-------- src/include/zos_signal.h | 19 ++++- src/include/zos_symbol.h | 33 +++++---- 4 files changed, 154 insertions(+), 119 deletions(-)
