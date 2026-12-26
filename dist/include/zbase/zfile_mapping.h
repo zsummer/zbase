@@ -66,6 +66,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <semaphore.h>
 #include <sys/syscall.h>
 #include <sys/ipc.h>
@@ -160,10 +161,129 @@ namespace zfile_mapping_impl
 #endif
             file_data_ = NULL;
             file_size_ = 0;
+            locked_ = false;
         }
         ~zfile_mapping_win32()
         {
             unmap_res();
+        }
+
+        s32 mapping_create(const char* file_path, s64 file_size, bool readonly, bool remapping = false)
+        {
+#ifdef WIN32
+            if (file_path == nullptr || file_size <= 0)
+            {
+                return 1;
+            }
+            if (remapping)
+            {
+                unmap_res();
+            }
+            if (file_hd_ != NULL)
+            {
+                return 1;
+            }
+            HANDLE handle = ::CreateFile(file_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                         NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (handle == INVALID_HANDLE_VALUE)
+            {
+                return 10;
+            }
+            LARGE_INTEGER size;
+            size.QuadPart = file_size;
+            BOOL seek_ok = SetFilePointerEx(handle, size, NULL, FILE_BEGIN);
+            BOOL end_ok = seek_ok ? SetEndOfFile(handle) : FALSE;
+            ::CloseHandle(handle);
+            if (!seek_ok || !end_ok)
+            {
+                return 11;
+            }
+            s32 ret = mapping_res(file_path, readonly, false);
+            if (ret != 0)
+            {
+                return 12;
+            }
+#else
+            (void)file_path;
+            (void)file_size;
+            (void)readonly;
+            (void)remapping;
+#endif
+            return 0;
+        }
+
+        static s32 resize_file(const char* file_path, s64 file_size)
+        {
+#ifdef WIN32
+            if (file_path == nullptr || file_size < 0)
+            {
+                return 1;
+            }
+            HANDLE handle = ::CreateFile(file_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (handle == INVALID_HANDLE_VALUE)
+            {
+                return 2;
+            }
+            LARGE_INTEGER size;
+            size.QuadPart = file_size;
+            BOOL seek_ok = SetFilePointerEx(handle, size, NULL, FILE_BEGIN);
+            BOOL end_ok = seek_ok ? SetEndOfFile(handle) : FALSE;
+            ::CloseHandle(handle);
+            if (!seek_ok || !end_ok)
+            {
+                return 3;
+            }
+            return 0;
+#else
+            (void)file_path;
+            (void)file_size;
+            return 0;
+#endif
+        }
+
+        s32 lock_shared()
+        {
+#ifdef WIN32
+            if (file_hd_ == NULL || file_hd_ == INVALID_HANDLE_VALUE)
+            {
+                return 1;
+            }
+            if (locked_)
+            {
+                return 0;
+            }
+            OVERLAPPED overlapped;
+            ::memset(&overlapped, 0, sizeof(overlapped));
+            if (!::LockFileEx(file_hd_, 0, 0, 0xFFFFFFFF, 0xFFFFFFFF, &overlapped))
+            {
+                return 2;
+            }
+            locked_ = true;
+#endif
+            return 0;
+        }
+
+        s32 unlock()
+        {
+#ifdef WIN32
+            if (file_hd_ == NULL || file_hd_ == INVALID_HANDLE_VALUE)
+            {
+                return 1;
+            }
+            if (!locked_)
+            {
+                return 0;
+            }
+            OVERLAPPED overlapped;
+            ::memset(&overlapped, 0, sizeof(overlapped));
+            if (!::UnlockFileEx(file_hd_, 0, 0xFFFFFFFF, 0xFFFFFFFF, &overlapped))
+            {
+                return 2;
+            }
+            locked_ = false;
+#endif
+            return 0;
         }
 
         s32 mapping_res(const char* file_path, bool readonly, bool remapping = false)
@@ -191,6 +311,7 @@ namespace zfile_mapping_impl
 
             if (file_hd_ == INVALID_HANDLE_VALUE)
             {
+                file_hd_ = NULL;
                 return 1;
             }
             LARGE_INTEGER file_size;
@@ -247,7 +368,7 @@ namespace zfile_mapping_impl
         s32 is_mapped()
         {
 #ifdef WIN32
-            return file_hd_ != NULL;
+            return file_hd_ != NULL && file_hd_ != INVALID_HANDLE_VALUE;
 #else
             return 0;
 #endif
@@ -256,21 +377,34 @@ namespace zfile_mapping_impl
         s32 unmap_res()
         {
 #ifdef WIN32
-            if (file_hd_ == 0)
+            if (file_hd_ == 0 || file_hd_ == INVALID_HANDLE_VALUE)
             {
+                file_data_ = NULL;
+                file_size_ = 0;
+                mapping_hd_ = NULL;
+                file_hd_ = NULL;
+                locked_ = false;
                 return 1;
             }
 
+            if (locked_)
+            {
+                unlock();
+            }
             if (file_data_)
             {
                 ::UnmapViewOfFile(file_data_);
             }
-            ::CloseHandle(mapping_hd_);
+            if (mapping_hd_ != NULL)
+            {
+                ::CloseHandle(mapping_hd_);
+            }
             ::CloseHandle(file_hd_);
             file_data_ = NULL;
             file_size_ = 0;
             mapping_hd_ = NULL;
             file_hd_ = NULL;
+            locked_ = false;
 #endif
             return 0;
         }
@@ -286,6 +420,7 @@ namespace zfile_mapping_impl
         }
     public:
         const char* file_data() { return file_data_; }
+        char* file_data_mutable() { return file_data_; }
         s64 file_size() { return file_size_; }
     private:
 #ifdef WIN32
@@ -294,6 +429,7 @@ namespace zfile_mapping_impl
 #endif
         char* file_data_;
         s64   file_size_;
+        bool locked_;
     };
 
 
@@ -309,10 +445,117 @@ namespace zfile_mapping_impl
             file_fd_ = -1;
             file_data_ = NULL;
             file_size_ = 0;
+            locked_ = false;
         }
         ~zfile_mapping_unix()
         {
             unmap_res();
+        }
+
+        s32 mapping_create(const char* file_path, s64 file_size, bool readonly, bool remapping = false)
+        {
+#ifndef WIN32
+            if (file_path == nullptr || file_size <= 0)
+            {
+                return 1;
+            }
+            if (remapping)
+            {
+                unmap_res();
+            }
+            if (file_fd_ != -1)
+            {
+                return 1;
+            }
+            int fd = open(file_path, O_RDWR | O_CREAT | O_TRUNC | O_BINARY, 0644);
+            if (fd == -1)
+            {
+                return 10;
+            }
+            int truncate_ret = ftruncate(fd, static_cast<off_t>(file_size));
+            close(fd);
+            if (truncate_ret != 0)
+            {
+                return 12;
+            }
+            s32 ret = mapping_res(file_path, readonly, false);
+            if (ret != 0)
+            {
+                return 12;
+            }
+#else
+            (void)file_path;
+            (void)file_size;
+            (void)readonly;
+            (void)remapping;
+#endif
+            return 0;
+        }
+
+        static s32 resize_file(const char* file_path, s64 file_size)
+        {
+#ifndef WIN32
+            if (file_path == nullptr || file_size < 0)
+            {
+                return 1;
+            }
+            if (::truncate(file_path, static_cast<off_t>(file_size)) != 0)
+            {
+                return 2;
+            }
+            return 0;
+#else
+            (void)file_path;
+            (void)file_size;
+            return 0;
+#endif
+        }
+
+        s32 lock_shared()
+        {
+#ifndef WIN32
+            if (file_fd_ == -1)
+            {
+                return 1;
+            }
+            if (locked_)
+            {
+                return 0;
+            }
+            for (;;)
+            {
+                if (flock(file_fd_, LOCK_SH) == 0)
+                {
+                    locked_ = true;
+                    return 0;
+                }
+                if (errno != EINTR)
+                {
+                    return 2;
+                }
+            }
+#endif
+            return 0;
+        }
+
+        s32 unlock()
+        {
+#ifndef WIN32
+            if (file_fd_ == -1)
+            {
+                return 1;
+            }
+            if (!locked_)
+            {
+                return 0;
+            }
+            if (flock(file_fd_, LOCK_UN) != 0)
+            {
+                return 2;
+            }
+            locked_ = false;
+#endif
+            return 0;
         }
 
 
@@ -383,6 +626,10 @@ namespace zfile_mapping_impl
                 return 1;
             }
 #ifndef WIN32
+            if (locked_)
+            {
+                unlock();
+            }
             if (file_data_ != NULL && file_size_ != 0)
             {
                 munmap(file_data_, file_size_);
@@ -391,6 +638,7 @@ namespace zfile_mapping_impl
             file_data_ = NULL;
             file_size_ = 0;
             file_fd_ = -1;
+            locked_ = false;
 #endif // 0
             return 0;
         }
@@ -418,11 +666,13 @@ namespace zfile_mapping_impl
         }
     public:
         const char* file_data() { return file_data_; }
+        char* file_data_mutable() { return file_data_; }
         s64 file_size() { return file_size_; }
     private:
         int file_fd_;
         char* file_data_;
         s64   file_size_;
+        bool  locked_;
     };
 
 }
@@ -463,12 +713,40 @@ public:
     }
 
     const char* file_data() { return mapping_.file_data(); }
+    char* file_data_mutable() { return mapping_.file_data_mutable(); }
     s64 file_size() { return mapping_.file_size(); }
 
     s32 mapping_res(const char* file_path, bool readonly = true, bool remapping = false)
     {
-        path_ = file_path;
+        if (file_path != nullptr)
+        {
+            path_ = file_path;
+        }
         return mapping_.mapping_res(file_path, readonly, remapping);
+    }
+
+    s32 mapping_create(const char* file_path, s64 file_size, bool readonly = false, bool remapping = false)
+    {
+        if (file_path != nullptr)
+        {
+            path_ = file_path;
+        }
+        return mapping_.mapping_create(file_path, file_size, readonly, remapping);
+    }
+
+    static s32 resize_file(const char* file_path, s64 file_size)
+    {
+        return file_mapping::resize_file(file_path, file_size);
+    }
+
+    s32 lock_shared()
+    {
+        return mapping_.lock_shared();
+    }
+
+    s32 unlock()
+    {
+        return mapping_.unlock();
     }
 
     s32 is_mapped()
