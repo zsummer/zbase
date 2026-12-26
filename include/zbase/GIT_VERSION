@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=4edef4ded94ce6f81ab71b393658729305c7dd65
-last_date(./src)=2026-12-26 18:59:47 +0800
+last_sha1(./src)=d9ef02dc5ea96d7aa6cdb4535530de0685418b4e
+last_date(./src)=2026-12-26 20:10:45 +0800
 
 git log -1 --stat ./src:
-commit 4edef4ded94ce6f81ab71b393658729305c7dd65 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 18:59:44 2026 +0800 test(zos_system): 改为平台映射内存测试页丢弃，补齐 errno 头 src/include/zfile_mapping.h | 1 + 1 file changed, 1 insertion(+)
+commit d9ef02dc5ea96d7aa6cdb4535530de0685418b4e Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 20:10:45 2026 +0800 fix(zhash_map): 将 contains 方法标记为 const src/include/zhash_map.h | 2 +- 1 file changed, 1 insertion(+), 1 deletion(-)
