@@ -22,6 +22,9 @@ s32 hash_map_base_test()
     ASSERT_TEST_EQ(hash.insert({ 8,8 }).second, false, "");
     ASSERT_TEST_EQ(hash.insert({ 8,8 }).first == hash.end(), true, "");
     hash[1] = 111;
+    const zhash_map<int, int, 2> const_hash = { {1,1}, {2,2}, {3,3}, {4,4} };
+    ASSERT_TEST_EQ(const_hash.contains(1), true, "");
+    ASSERT_TEST_EQ(const_hash.contains(3), false, "");
     return 0;
 }
 

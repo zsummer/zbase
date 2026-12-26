@@ -433,7 +433,7 @@ public:
     }
 
 
-    bool contains(const key_type& key)
+    bool contains(const key_type& key) const
     {
         return find(key) != end();
     }
