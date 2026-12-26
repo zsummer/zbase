@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=25fb7c1e04a17e4e694f23eaf3ec4b808f8f7739
-last_date(./src)=2026-12-26 17:10:40 +0800
+last_sha1(./src)=b0ca75ef5bf5baa12a136506cf55ec73ff644de6
+last_date(./src)=2026-12-26 18:57:41 +0800
 
 git log -1 --stat ./src:
-commit 25fb7c1e04a17e4e694f23eaf3ec4b808f8f7739 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 17:10:40 2026 +0800 build: 在 zpoint.h 中添加 stdint.h 头文件 src/include/zpoint.h | 1 + 1 file changed, 1 insertion(+)
+commit b0ca75ef5bf5baa12a136506cf55ec73ff644de6 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 18:57:41 2026 +0800 feat(zos): 新增 zos 跨平台系统模块与文件映射增强 新增 zos_status、zos_compiler、zos_dir 等 zos 模块头文件及聚合入口 zos.h； 为 zfile_mapping 增加 mapping_create、resize_file、共享锁与解锁支持， 并修复 Windows 句柄处理；CI 增加 Windows 构建任务与新增测试用例执行， CMake 中为 Win32 添加 NOMINMAX 定义。 src/include/zfile_mapping.h | 286 ++++++++++- src/include/zos.h | 21 + src/include/zos_compiler.h | 158 ++++++ src/include/zos_dir.h | 866 +++++++++++++++++++++++++++++++++ src/include/zos_net.h | 634 ++++++++++++++++++++++++ src/include/zos_path.h | 1117 +++++++++++++++++++++++++++++++++++++++++++ src/include/zos_process.h | 376 +++++++++++++++ src/include/zos_signal.h | 521 ++++++++++++++++++++ src/include/zos_status.h | 94 ++++ src/include/zos_symbol.h | 163 +++++++ src/include/zos_system.h | 186 +++++++ 11 files changed, 4418 insertions(+), 4 deletions(-)
