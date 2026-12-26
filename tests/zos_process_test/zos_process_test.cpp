@@ -1,0 +1,97 @@
+/*
+* Copyright (C) 2019 YaweiZhang <yawei.zhang@foxmail.com>.
+* All rights reserved
+* This file is part of the zbase, used MIT License.
+*/
+
+#include <stdio.h>
+#include <string.h>
+#include <string>
+#include <vector>
+#include "test_common.h"
+#include "zos_process.h"
+#include "zos_path.h"
+
+s32 test_process_errors()
+{
+    std::vector<std::string> args;
+    std::string output = "unchanged";
+    s32 exit_code = 123;
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kInvalidArgument);
+    ASSERT_TEST(output == "unchanged");
+    ASSERT_TEST(exit_code == 123);
+
+    args.push_back("");
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kInvalidArgument);
+
+    args.clear();
+    args.push_back("zos_not_exist_executable_12345");
+    s32 ret = zos_process::run_capture(args, output, exit_code);
+    ASSERT_TEST(ret == zos_status::kNotFound);
+    ASSERT_TEST(output == "unchanged");
+    return 0;
+}
+
+s32 test_process_capture()
+{
+    std::string executable;
+    ASSERT_TEST(zos_path::executable_path(executable) == zos_status::kOk);
+    ASSERT_TEST(!executable.empty());
+
+    std::vector<std::string> args;
+    args.push_back(executable);
+    args.push_back("--print-echo");
+    std::string output;
+    s32 exit_code = -1;
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kOk);
+    ASSERT_TEST(exit_code == 0);
+    ASSERT_TEST(output == "hello-zos");
+
+    args.clear();
+    args.push_back(executable);
+    args.push_back("--exit-code");
+    output.clear();
+    exit_code = 0;
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kOk);
+    ASSERT_TEST(exit_code == 7);
+    ASSERT_TEST(output == "bye");
+
+    args.clear();
+    args.push_back(executable);
+    args.push_back("--print-arg");
+    args.push_back("hello world");
+    output.clear();
+    exit_code = 0;
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kOk);
+    ASSERT_TEST(exit_code == 0);
+    ASSERT_TEST(output == "hello world");
+    return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    if (argc > 1 && strcmp(argv[1], "--print-echo") == 0)
+    {
+        printf("hello-zos");
+        return 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "--exit-code") == 0)
+    {
+        printf("bye");
+        return 7;
+    }
+    if (argc > 1 && strcmp(argv[1], "--print-arg") == 0)
+    {
+        if (argc > 2)
+        {
+            printf("%s", argv[2]);
+        }
+        return 0;
+    }
+
+    ztest_init();
+    ASSERT_TEST(test_process_errors() == 0);
+    ASSERT_TEST(test_process_capture() == 0);
+    LogInfo() << "all test finish .";
+    return 0;
+}

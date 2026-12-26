@@ -53,8 +53,8 @@ message("build type:" ${CMAKE_BUILD_TYPE})
 
 #通用设置部分 包括启用分组 设置 启动项目  
 if(WIN32)
-    add_definitions(-DWIN32 -W3 )
-    set_property(GLOBAL PROPERTY USE_FOLDERS ON) 
+    add_definitions(-DWIN32 -DNOMINMAX -W3 )
+    set_property(GLOBAL PROPERTY USE_FOLDERS ON)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PROJECT_NAME})
 else()
     set(CMAKE_CXX_FLAGS -std=c++14)

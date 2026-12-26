@@ -12,7 +12,7 @@ env:
 
 jobs:
   build:
-    strategy:    
+    strategy:
       matrix:
         cc: [gcc, clang]
         os: [ubuntu-latest, macos-latest]
@@ -60,6 +60,15 @@ jobs:
         ./zstream_test
         ./ztrace_test
         ./zsymbols_test
+        ./zos_status_test
+        ./zos_compiler_test
+        ./zos_system_test
+        ./zos_process_test
+        ./zos_net_test
+        ./zos_signal_test
+        ./zos_path_test
+        ./zos_dir_test
+        ./zos_symbol_test
 
     - name: test malloc
       working-directory: ${{github.workspace}}/bin
@@ -74,10 +83,35 @@ jobs:
       if: runner.os == 'Linux'
       run: |
         ./mapping_test
+        ./zfile_mapping_test
         ./zshm_ptr_test
         ./zshm_loader_test
         ./zshm_boot_test start
         ./zshm_boot_test resume
         ./zshm_boot_test stop
-        ./zshm_boot_test start heap  
-      
+        ./zshm_boot_test start heap
+
+  windows:
+    runs-on: windows-latest
+    env:
+      BUILD_TYPE: Release
+    steps:
+    - uses: actions/checkout@v2
+    - name: config cmake
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+    - name: build
+      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target zos_status_test zos_compiler_test zos_system_test zos_process_test zos_net_test zos_signal_test zos_path_test zos_dir_test zos_symbol_test zfile_mapping_test
+    - name: test zos
+      working-directory: ${{github.workspace}}/bin
+      run: |
+        ./zos_status_test.exe
+        ./zos_compiler_test.exe
+        ./zos_system_test.exe
+        ./zos_process_test.exe
+        ./zos_net_test.exe
+        ./zos_signal_test.exe
+        ./zos_path_test.exe
+        ./zos_dir_test.exe
+        ./zos_symbol_test.exe
+        ./zfile_mapping_test.exe
+

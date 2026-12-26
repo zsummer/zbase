@@ -2,6 +2,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
+#include <cinttypes>
 #include <thread>
 #include <vector>
 #include <atomic>
@@ -11,8 +13,8 @@ static const int THREAD_COUNT = 8;
 static const int ALLOC_COUNT = 100000;
 static const int MAX_ALLOC_SIZE = 4096;
 
-static std::atomic<u_int64_t> g_total_alloc{0};
-static std::atomic<u_int64_t> g_total_free{0};
+static std::atomic<uint64_t> g_total_alloc{0};
+static std::atomic<uint64_t> g_total_free{0};
 static std::atomic<int> g_errors{0};
 
 void thread_small_alloc(int tid)
@@ -170,7 +172,7 @@ int main(int argc, char* argv[])
         {
             t.join();
         }
-        printf("  alloc: %lu, free: %lu, errors: %d\n",
+        printf("  alloc: %" PRIu64 ", free: %" PRIu64 ", errors: %d\n",
                g_total_alloc.load(), g_total_free.load(), g_errors.load());
     }
 
@@ -189,7 +191,7 @@ int main(int argc, char* argv[])
         {
             t.join();
         }
-        printf("  alloc: %lu, free: %lu, errors: %d\n",
+        printf("  alloc: %" PRIu64 ", free: %" PRIu64 ", errors: %d\n",
                g_total_alloc.load(), g_total_free.load(), g_errors.load());
     }
 
@@ -208,7 +210,7 @@ int main(int argc, char* argv[])
         {
             t.join();
         }
-        printf("  alloc: %lu, free: %lu, errors: %d\n",
+        printf("  alloc: %" PRIu64 ", free: %" PRIu64 ", errors: %d\n",
                g_total_alloc.load(), g_total_free.load(), g_errors.load());
     }
 
@@ -227,7 +229,7 @@ int main(int argc, char* argv[])
         {
             t.join();
         }
-        printf("  alloc: %lu, free: %lu, errors: %d\n",
+        printf("  alloc: %" PRIu64 ", free: %" PRIu64 ", errors: %d\n",
                g_total_alloc.load(), g_total_free.load(), g_errors.load());
     }
 
@@ -246,14 +248,14 @@ int main(int argc, char* argv[])
         {
             t.join();
         }
-        printf("  alloc: %lu, free: %lu, errors: %d\n",
+        printf("  alloc: %" PRIu64 ", free: %" PRIu64 ", errors: %d\n",
                g_total_alloc.load(), g_total_free.load(), g_errors.load());
     }
 
     auto end = std::chrono::high_resolution_clock::now();
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
 
-    printf("\n=== all phases done, total time: %ld ms ===\n", ms);
+    printf("\n=== all phases done, total time: %lld ms ===\n", static_cast<long long>(ms));
     printf("final errors: %d\n", g_errors.load());
 
     return g_errors.load() > 0 ? 1 : 0;

@@ -14,6 +14,10 @@
 using ring_u32_4 = zring_buffer<u32, 4>;
 using ring_u64_1024 = zring_buffer<u64, 1024>;
 
+static constexpr u32 kProducerCount = 4;
+static constexpr u32 kItemCountPerProducer = 20000;
+static constexpr u32 kTotalCount = kProducerCount * kItemCountPerProducer;
+
 
 s32 test_basic()
 {
@@ -91,9 +95,6 @@ s32 test_full_and_release()
 
 s32 test_multithread()
 {
-    constexpr u32 kProducerCount = 4;
-    constexpr u32 kItemCountPerProducer = 20000;
-    constexpr u32 kTotalCount = kProducerCount * kItemCountPerProducer;
     zring_buffer<u64, 1024> ring;
     std::atomic<u32> bad_count(0);
     std::atomic<u32> received_count(0);
