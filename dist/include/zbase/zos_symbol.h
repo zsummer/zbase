@@ -29,6 +29,7 @@
 class zos_symbol
 {
 public:
+    static s32 demangle(const char* name, char* out, size_t out_size);
     static s32 demangle(const char* name, std::string& out);
     static s32 demangle(const std::string& name, std::string& out);
 #if defined(_WIN32)
@@ -92,18 +93,27 @@ inline zos_symbol::demangle_api& zos_symbol::api()
 }
 #endif
 
-inline s32 zos_symbol::demangle(const char* name, std::string& out)
+inline s32 zos_symbol::demangle(const char* name, char* out, size_t out_size)
 {
+    if (out == nullptr || out_size == 0)
+    {
+        return zos_status::kInvalidArgument;
+    }
+    out[0] = '\0';
     if (name == nullptr || name[0] == '\0')
     {
-        out.clear();
         return zos_status::kInvalidArgument;
     }
 
 #if defined(_WIN32)
     if (name[0] != '?')
     {
-        out = name;
+        size_t length = strlen(name);
+        if (length >= out_size)
+        {
+            return zos_status::kBufferTooSmall;
+        }
+        memcpy(out, name, length + 1);
         return zos_status::kOk;
     }
     demangle_api& demangler = api();
@@ -111,48 +121,97 @@ inline s32 zos_symbol::demangle(const char* name, std::string& out)
     s32 ret = demangler.load();
     if (ret != zos_status::kOk)
     {
-        out = name;
+        size_t length = strlen(name);
+        if (length >= out_size)
+        {
+            return zos_status::kBufferTooSmall;
+        }
+        memcpy(out, name, length + 1);
         return ret;
     }
-    char buffer[4096];
-    DWORD length = demangler.undecorate(name, buffer, static_cast<DWORD>(sizeof(buffer)), 0);
+    DWORD length = demangler.undecorate(name, out, static_cast<DWORD>(out_size), 0);
     if (length == 0)
     {
-        out = name;
+        size_t name_length = strlen(name);
+        if (name_length >= out_size)
+        {
+            out[0] = '\0';
+            return zos_status::kBufferTooSmall;
+        }
+        memcpy(out, name, name_length + 1);
         return zos_status::kNotSupported;
     }
-    out.assign(buffer, static_cast<size_t>(length));
     return zos_status::kOk;
 #else
+    if (!(name[0] == '_' && name[1] == 'Z'))
+    {
+        size_t length = strlen(name);
+        if (length >= out_size)
+        {
+            return zos_status::kBufferTooSmall;
+        }
+        memcpy(out, name, length + 1);
+        return zos_status::kOk;
+    }
     int status = 0;
     char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
     if (status == 0 && demangled != nullptr)
     {
-        out = demangled;
+        size_t length = strlen(demangled);
+        if (length >= out_size)
+        {
+            free(demangled);
+            return zos_status::kBufferTooSmall;
+        }
+        memcpy(out, demangled, length + 1);
         free(demangled);
         return zos_status::kOk;
     }
     free(demangled);
-    out = name;
+    size_t length = strlen(name);
+    if (length >= out_size)
+    {
+        return zos_status::kBufferTooSmall;
+    }
+    memcpy(out, name, length + 1);
     if (status == -1)
     {
         return zos_status::kSystemError;
     }
     if (status == -2)
     {
-        if (name[0] == '_' && name[1] == 'Z')
-        {
-            return zos_status::kNotSupported;
-        }
-        return zos_status::kOk;
+        return zos_status::kNotSupported;
     }
     if (status == -3)
     {
-        out.clear();
+        out[0] = '\0';
         return zos_status::kInvalidArgument;
     }
     return zos_status::kNotSupported;
 #endif
+}
+
+inline s32 zos_symbol::demangle(const char* name, std::string& out)
+{
+    char buffer[4096];
+    s32 ret = demangle(name, buffer, sizeof(buffer));
+    if (ret != zos_status::kBufferTooSmall)
+    {
+        out = buffer;
+        return ret;
+    }
+
+    std::string large(8192, '\0');
+    for (;;)
+    {
+        ret = demangle(name, &large[0], large.size());
+        if (ret != zos_status::kBufferTooSmall)
+        {
+            out = large.c_str();
+            return ret;
+        }
+        large.resize(large.size() * 2);
+    }
 }
 
 inline s32 zos_symbol::demangle(const std::string& name, std::string& out)

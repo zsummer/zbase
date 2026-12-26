@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=d9ef02dc5ea96d7aa6cdb4535530de0685418b4e
-last_date(./src)=2026-12-26 20:10:45 +0800
+last_sha1(./src)=1d7dcb38d53e3de6833048ea5a1904a2bd8d8513
+last_date(./src)=2026-12-26 22:21:15 +0800
 
 git log -1 --stat ./src:
-commit d9ef02dc5ea96d7aa6cdb4535530de0685418b4e Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 20:10:45 2026 +0800 fix(zhash_map): 将 contains 方法标记为 const src/include/zhash_map.h | 2 +- 1 file changed, 1 insertion(+), 1 deletion(-)
+commit 1d7dcb38d53e3de6833048ea5a1904a2bd8d8513 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 22:21:15 2026 +0800 feat(process): 新增基于原始参数数组的捕获接口 - zos_process 新增 run_capture 重载，支持 const char* 数组与 zformatter 输出，避免动态分配 - zos_symbol::demangle 新增带缓冲区大小的版本，字符串接口改为按需扩容 - 补充缓冲区过小与错误场景的测试用例 src/include/zos_process.h | 251 ++++++++++++++++++++++++++++++++-------------- src/include/zos_symbol.h | 91 ++++++++++++++--- 2 files changed, 252 insertions(+), 90 deletions(-)
