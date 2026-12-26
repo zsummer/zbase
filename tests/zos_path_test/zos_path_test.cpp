@@ -4,6 +4,7 @@
 * This file is part of the zbase, used MIT License.
 */
 
+#include <string.h>
 #include <string>
 #include "test_common.h"
 #include "zos_test_common.h"
@@ -49,6 +50,10 @@ s32 test_path_text()
     ASSERT_TEST(out == "b");
     ASSERT_TEST(zos_path::basename("/", out) == zos_status::kOk);
     ASSERT_TEST(out == "/");
+    char raw[32];
+    ASSERT_TEST(zos_path::basename("/a/b/", raw, sizeof(raw)) == zos_status::kOk);
+    ASSERT_TEST(strcmp(raw, "b") == 0);
+    ASSERT_TEST(zos_path::basename("/a/b/", raw, 1) == zos_status::kBufferTooSmall);
     ASSERT_TEST(zos_path::dirname("", out) == zos_status::kInvalidArgument);
     ASSERT_TEST(zos_path::dirname("a/b", out) == zos_status::kOk);
     ASSERT_TEST(out == "a");
@@ -124,6 +129,10 @@ s32 test_path_filesystem()
     ASSERT_TEST(!executable.empty());
     ASSERT_TEST(zos_path::is_file(executable, value) == zos_status::kOk);
     ASSERT_TEST(value);
+    char executable_raw[4096];
+    ASSERT_TEST(zos_path::executable_path(executable_raw, sizeof(executable_raw)) == zos_status::kOk);
+    ASSERT_TEST(strcmp(executable_raw, executable.c_str()) == 0);
+    ASSERT_TEST(zos_path::executable_path(executable_raw, 2) == zos_status::kBufferTooSmall);
 
     zos_path::link_kind kind = zos_path::kLinkSymbolic;
     ASSERT_TEST(zos_path::create_link("sub", link_dir, true, kind) == zos_status::kOk);

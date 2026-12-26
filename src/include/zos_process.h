@@ -11,6 +11,7 @@
 #include <string>
 #include <string.h>
 #include <vector>
+#include "zarray.h"
 #include "zformatter.h"
 #include "zos_status.h"
 
@@ -33,7 +34,6 @@ class zos_process
 {
 public:
     static s32 run_capture(const char* const* args, char* output, size_t output_size, s32& exit_code);
-    static s32 run_capture(const char* const* args, std::string& output, s32& exit_code);
     static s32 run_capture(const std::vector<std::string>& args, std::string& output, s32& exit_code);
 private:
     static s32 run_capture_impl(const char* const* args, zformatter& output, s32& exit_code);
@@ -434,46 +434,29 @@ inline s32 zos_process::run_capture(const char* const* args, char* output, size_
     return run_capture_impl(args, formatter, exit_code);
 }
 
-inline s32 zos_process::run_capture(const char* const* args, std::string& output, s32& exit_code)
-{
-    zformatter_static<4096> formatter;
-    s32 ret = run_capture_impl(args, formatter, exit_code);
-    if (ret == zos_status::kOk)
-    {
-        output.assign(formatter.data(), formatter.size());
-    }
-    return ret;
-}
-
 inline s32 zos_process::run_capture(const std::vector<std::string>& args, std::string& output, s32& exit_code)
 {
     if (args.empty() || args[0].empty())
     {
         return zos_status::kInvalidArgument;
     }
-    const size_t kStackArgCount = 16;
-    const char* stack_args[kStackArgCount];
-    std::vector<const char*> heap_args;
-    const char** raw_args = stack_args;
-    if (args.size() + 1 > kStackArgCount)
+    zarray<const char*, 64> raw_args;
+    if (args.size() + 1 > raw_args.max_size())
     {
-        heap_args.reserve(args.size() + 1);
-        for (size_t index = 0; index < args.size(); ++index)
-        {
-            heap_args.push_back(args[index].c_str());
-        }
-        heap_args.push_back(nullptr);
-        raw_args = &heap_args[0];
+        return zos_status::kInvalidArgument;
     }
-    else
+    for (size_t index = 0; index < args.size(); ++index)
     {
-        for (size_t index = 0; index < args.size(); ++index)
-        {
-            stack_args[index] = args[index].c_str();
-        }
-        stack_args[args.size()] = nullptr;
+        raw_args.push_back(args[index].c_str());
     }
-    return run_capture(raw_args, output, exit_code);
+    raw_args.push_back(nullptr);
+    zformatter_static<4096> formatter;
+    s32 ret = run_capture_impl(raw_args.data(), formatter, exit_code);
+    if (ret == zos_status::kOk)
+    {
+        output.assign(formatter.data(), formatter.size());
+    }
+    return ret;
 }
 
 #endif

@@ -34,11 +34,6 @@ s32 test_process_errors()
     char buffer[16] = "unchanged";
     ASSERT_TEST(zos_process::run_capture(empty_args, buffer, sizeof(buffer), exit_code) == zos_status::kInvalidArgument);
     ASSERT_TEST(strcmp(buffer, "unchanged") == 0);
-
-    const char* missing_args[] = { "zos_not_exist_executable_12345", nullptr };
-    std::string missing_output = "unchanged";
-    ASSERT_TEST(zos_process::run_capture(missing_args, missing_output, exit_code) == zos_status::kNotFound);
-    ASSERT_TEST(missing_output == "unchanged");
     return 0;
 }
 
@@ -76,6 +71,20 @@ s32 test_process_capture()
     ASSERT_TEST(exit_code == 0);
     ASSERT_TEST(output == "hello world");
 
+    args.clear();
+    args.push_back(executable);
+    args.push_back("--print-arg");
+    args.push_back("many-args");
+    for (int index = 0; index < 20; ++index)
+    {
+        args.push_back("x");
+    }
+    output.clear();
+    exit_code = 0;
+    ASSERT_TEST(zos_process::run_capture(args, output, exit_code) == zos_status::kOk);
+    ASSERT_TEST(exit_code == 0);
+    ASSERT_TEST(output == "many-args");
+
     const char* raw_args[] = { executable.c_str(), "--print-echo", nullptr };
     char buffer[64] = "unchanged";
     exit_code = -1;
@@ -90,11 +99,11 @@ s32 test_process_capture()
     ASSERT_TEST(strcmp(small_buffer, "hell") == 0);
 
     const char* raw_arg_args[] = { executable.c_str(), "--print-arg", "hello world", nullptr };
-    output = "unchanged";
+    char arg_buffer[64] = "unchanged";
     exit_code = -1;
-    ASSERT_TEST(zos_process::run_capture(raw_arg_args, output, exit_code) == zos_status::kOk);
+    ASSERT_TEST(zos_process::run_capture(raw_arg_args, arg_buffer, sizeof(arg_buffer), exit_code) == zos_status::kOk);
     ASSERT_TEST(exit_code == 0);
-    ASSERT_TEST(output == "hello world");
+    ASSERT_TEST(strcmp(arg_buffer, "hello world") == 0);
     return 0;
 }
 

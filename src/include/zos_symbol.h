@@ -31,7 +31,6 @@ class zos_symbol
 public:
     static s32 demangle(const char* name, char* out, size_t out_size);
     static s32 demangle(const char* name, std::string& out);
-    static s32 demangle(const std::string& name, std::string& out);
 #if defined(_WIN32)
 private:
     typedef DWORD (WINAPI* undecorate_function)(PCSTR, PSTR, DWORD, DWORD);
@@ -154,20 +153,33 @@ inline s32 zos_symbol::demangle(const char* name, char* out, size_t out_size)
         return zos_status::kOk;
     }
     int status = 0;
-    char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
+    size_t demangled_size = out_size;
+    char* demangled = abi::__cxa_demangle(name, out, &demangled_size, &status);
     if (status == 0 && demangled != nullptr)
     {
-        size_t length = strlen(demangled);
-        if (length >= out_size)
+        if (demangled != out)
         {
+            size_t length = strlen(demangled);
+            if (length >= out_size)
+            {
+                free(demangled);
+                out[0] = '\0';
+                return zos_status::kBufferTooSmall;
+            }
+            memcpy(out, demangled, length + 1);
             free(demangled);
-            return zos_status::kBufferTooSmall;
         }
-        memcpy(out, demangled, length + 1);
-        free(demangled);
         return zos_status::kOk;
     }
-    free(demangled);
+    if (demangled != nullptr && demangled != out)
+    {
+        free(demangled);
+    }
+    if (status == -1)
+    {
+        out[0] = '\0';
+        return zos_status::kBufferTooSmall;
+    }
     size_t length = strlen(name);
     if (length >= out_size)
     {
@@ -212,11 +224,6 @@ inline s32 zos_symbol::demangle(const char* name, std::string& out)
         }
         large.resize(large.size() * 2);
     }
-}
-
-inline s32 zos_symbol::demangle(const std::string& name, std::string& out)
-{
-    return demangle(name.c_str(), out);
 }
 
 #endif

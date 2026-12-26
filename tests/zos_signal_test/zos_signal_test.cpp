@@ -96,6 +96,12 @@ s32 test_signal_extended()
     ASSERT_TEST(g_extended_hits.load() == 1);
     ASSERT_TEST(g_extended_signal.load() == zos_signal::kSigTerm);
     ASSERT_TEST(zos_signal::reset(zos_signal::kSigTerm) == zos_status::kOk);
+
+    ASSERT_TEST(zos_signal::set_extended_handler(zos_signal::kSigAlrm, extended_handler) == zos_status::kOk);
+    g_extended_hits.store(0);
+    ASSERT_TEST(zos_signal::raise_signal(zos_signal::kSigAlrm) == zos_status::kOk);
+    ASSERT_TEST(g_extended_hits.load() == 1);
+    ASSERT_TEST(zos_signal::reset(zos_signal::kSigAlrm) == zos_status::kOk);
     return 0;
 }
 
@@ -142,7 +148,7 @@ int main(int argc, char* argv[])
     ASSERT_TEST(test_signal_extended() == 0);
     ASSERT_TEST(test_signal_self_send() == 0);
     ASSERT_TEST(test_signal_threads() == 0);
-    for (int signal_id = zos_signal::kSigHup; signal_id <= zos_signal::kSigTerm; ++signal_id)
+    for (int signal_id = zos_signal::kSigHup; signal_id <= zos_signal::kSigTrap; ++signal_id)
     {
         zos_signal::reset(signal_id);
     }

@@ -67,6 +67,7 @@ public:
 
     static s32 join(const std::string& base, const std::string& child, std::string& out);
     static s32 normalize(const std::string& input, std::string& out);
+    static s32 basename(const char* input, char* out, size_t out_size);
     static s32 basename(const std::string& input, std::string& out);
     static s32 dirname(const std::string& input, std::string& out);
     static s32 query(const std::string& input, attributes& out);
@@ -74,6 +75,7 @@ public:
     static s32 is_file(const std::string& input, bool& out);
     static s32 is_dir(const std::string& input, bool& out);
     static s32 is_symlink(const std::string& input, bool& out);
+    static s32 executable_path(char* out, size_t out_size);
     static s32 executable_path(std::string& out);
     static s32 create_link(const std::string& target, const std::string& link_path, bool is_directory, link_kind& out_kind);
     static s32 read_link(const std::string& input, std::string& out);
@@ -304,20 +306,26 @@ inline s32 zos_path::normalize(const std::string& input, std::string& out)
     return zos_status::kOk;
 }
 
-inline s32 zos_path::basename(const std::string& input, std::string& out)
+inline s32 zos_path::basename(const char* input, char* out, size_t out_size)
 {
-    if (input.empty())
+    if (input == nullptr || input[0] == '\0' || out == nullptr || out_size == 0)
     {
         return zos_status::kInvalidArgument;
     }
-    size_t end = input.size();
+    out[0] = '\0';
+    size_t end = strlen(input);
     while (end > 0 && is_separator(input[end - 1]))
     {
         --end;
     }
     if (end == 0)
     {
-        out = "/";
+        if (out_size < 2)
+        {
+            return zos_status::kBufferTooSmall;
+        }
+        out[0] = '/';
+        out[1] = '\0';
         return zos_status::kOk;
     }
     size_t begin = end;
@@ -325,8 +333,25 @@ inline s32 zos_path::basename(const std::string& input, std::string& out)
     {
         --begin;
     }
-    out = input.substr(begin, end - begin);
+    size_t length = end - begin;
+    if (length + 1 > out_size)
+    {
+        return zos_status::kBufferTooSmall;
+    }
+    memcpy(out, input + begin, length);
+    out[length] = '\0';
     return zos_status::kOk;
+}
+
+inline s32 zos_path::basename(const std::string& input, std::string& out)
+{
+    std::string buffer(input.size() + 1, '\0');
+    s32 ret = basename(input.c_str(), &buffer[0], buffer.size());
+    if (ret == zos_status::kOk)
+    {
+        out = buffer.c_str();
+    }
+    return ret;
 }
 
 inline s32 zos_path::dirname(const std::string& input, std::string& out)
@@ -690,95 +715,100 @@ inline s32 zos_path::is_symlink(const std::string& input, bool& out)
     return zos_status::kOk;
 }
 
-inline s32 zos_path::executable_path(std::string& out)
+inline s32 zos_path::executable_path(char* out, size_t out_size)
 {
+    if (out == nullptr || out_size == 0)
+    {
+        return zos_status::kInvalidArgument;
+    }
+    out[0] = '\0';
 #if defined(_WIN32)
-    DWORD size = 260;
-    std::wstring buffer;
-    for (;;)
+    char buffer[4096];
+    DWORD length = GetModuleFileNameA(nullptr, buffer, static_cast<DWORD>(sizeof(buffer)));
+    if (length == 0)
     {
-        buffer.resize(static_cast<size_t>(size));
-        DWORD length = GetModuleFileNameW(nullptr, &buffer[0], size);
-        if (length == 0)
-        {
-            return map_win_error(GetLastError());
-        }
-        if (length < size)
-        {
-            buffer.resize(static_cast<size_t>(length));
-            break;
-        }
-        DWORD error = GetLastError();
-        if (error != ERROR_INSUFFICIENT_BUFFER)
-        {
-            return map_win_error(error);
-        }
-        size = size * 2;
-        if (size > 32768)
-        {
-            return zos_status::kSystemError;
-        }
+        return map_win_error(GetLastError());
     }
-    std::string narrow;
-    s32 ret = wide_to_narrow(buffer, narrow);
-    if (ret != zos_status::kOk)
-    {
-        return ret;
-    }
-    return normalize(narrow, out);
-#elif defined(__APPLE__)
-    uint32_t size = 0;
-    _NSGetExecutablePath(nullptr, &size);
-    if (size == 0)
+    if (length >= sizeof(buffer))
     {
         return zos_status::kSystemError;
     }
-    std::vector<char> buffer(size + 1, 0);
-    uint32_t actual_size = size + 1;
-    if (_NSGetExecutablePath(&buffer[0], &actual_size) != 0)
+    if (static_cast<size_t>(length) + 1 > out_size)
     {
-        if (actual_size > buffer.size())
+        return zos_status::kBufferTooSmall;
+    }
+    memcpy(out, buffer, static_cast<size_t>(length) + 1);
+    for (DWORD index = 0; index < length; ++index)
+    {
+        if (out[index] == '\\')
         {
-            buffer.assign(actual_size + 1, 0);
-            if (_NSGetExecutablePath(&buffer[0], &actual_size) != 0)
-            {
-                return zos_status::kSystemError;
-            }
-        }
-        else
-        {
-            return zos_status::kSystemError;
+            out[index] = '/';
         }
     }
-    return normalize(std::string(&buffer[0]), out);
+    return zos_status::kOk;
+#elif defined(__APPLE__)
+    char buffer[4096];
+    uint32_t actual_size = sizeof(buffer);
+    if (_NSGetExecutablePath(buffer, &actual_size) != 0)
+    {
+        return zos_status::kSystemError;
+    }
+    size_t length = strlen(buffer);
+    if (length + 1 > out_size)
+    {
+        return zos_status::kBufferTooSmall;
+    }
+    memcpy(out, buffer, length + 1);
+    return zos_status::kOk;
 #else
-    size_t size = 256;
-    std::vector<char> buffer;
+    ssize_t length = readlink("/proc/self/exe", out, out_size);
+    if (length < 0)
+    {
+        int error = errno;
+        if (error == EACCES || error == EPERM)
+        {
+            return zos_status::kPermissionDenied;
+        }
+        return zos_status::kSystemError;
+    }
+    if (static_cast<size_t>(length) >= out_size)
+    {
+        out[0] = '\0';
+        return zos_status::kBufferTooSmall;
+    }
+    out[length] = '\0';
+    return zos_status::kOk;
+#endif
+}
+
+inline s32 zos_path::executable_path(std::string& out)
+{
+    char buffer[512];
+    s32 ret = executable_path(buffer, sizeof(buffer));
+    if (ret == zos_status::kOk)
+    {
+        out = buffer;
+        return ret;
+    }
+    if (ret != zos_status::kBufferTooSmall)
+    {
+        return ret;
+    }
+    size_t size = 1024;
     for (;;)
     {
-        buffer.resize(size);
-        ssize_t length = readlink("/proc/self/exe", &buffer[0], buffer.size());
-        if (length < 0)
+        std::string large(size, '\0');
+        ret = executable_path(&large[0], large.size());
+        if (ret != zos_status::kBufferTooSmall)
         {
-            int error = errno;
-            if (error == EACCES || error == EPERM)
+            if (ret == zos_status::kOk)
             {
-                return zos_status::kPermissionDenied;
+                out = large.c_str();
             }
-            return zos_status::kSystemError;
+            return ret;
         }
-        if (static_cast<size_t>(length) < buffer.size())
-        {
-            std::string value(buffer.begin(), buffer.begin() + length);
-            return normalize(value, out);
-        }
-        if (size > 1024 * 1024)
-        {
-            return zos_status::kSystemError;
-        }
-        size = size * 2;
+        size *= 2;
     }
-#endif
 }
 
 #if defined(_WIN32)
