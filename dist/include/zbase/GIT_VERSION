@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=afd109592c652a0d8df2b990a4d03fac904c19c4
-last_date(./src)=2026-12-25 22:36:32 +0800
+last_sha1(./src)=25fb7c1e04a17e4e694f23eaf3ec4b808f8f7739
+last_date(./src)=2026-12-26 17:10:40 +0800
 
 git log -1 --stat ./src:
-commit afd109592c652a0d8df2b990a4d03fac904c19c4 Author: zsummer <yawei.zhang@foxmail.com> Date: Fri Dec 25 22:36:32 2026 +0800 feat(zarray,zvector): 新增有序查找与去重插入接口 为 zarray 和 zvector 添加 sorted_insert_unique、sorted_find、sorted_contains、sorted_erase 接口，支持自定义比较器，并补充相应单元测试。 src/include/zarray.h | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++ src/include/zvector.h | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++ 2 files changed, 154 insertions(+)
+commit 25fb7c1e04a17e4e694f23eaf3ec4b808f8f7739 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 17:10:40 2026 +0800 build: 在 zpoint.h 中添加 stdint.h 头文件 src/include/zpoint.h | 1 + 1 file changed, 1 insertion(+)
