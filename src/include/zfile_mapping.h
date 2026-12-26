@@ -56,6 +56,7 @@
 #pragma warning(disable:4996)
 
 #else
+#include <errno.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <netinet/in.h>
