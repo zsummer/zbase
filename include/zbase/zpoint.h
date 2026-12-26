@@ -12,6 +12,7 @@
 #include <math.h>
 #include <cmath>
 #include <cstring>
+#include <stdint.h>
 #include <type_traits>
 
 //default use format compatible short type .  
