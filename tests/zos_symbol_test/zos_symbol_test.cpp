@@ -5,6 +5,7 @@
 */
 
 #include <string>
+#include <string.h>
 #include "test_common.h"
 #include "zos_symbol.h"
 
@@ -36,6 +37,26 @@ s32 test_symbol()
     output.clear();
     ASSERT_TEST(zos_symbol::demangle("_Zinvalid", output) == zos_status::kNotSupported);
     ASSERT_TEST(output == "_Zinvalid");
+#endif
+
+    char buffer[32] = "not-empty";
+    ASSERT_TEST(zos_symbol::demangle("plain_name", buffer, sizeof(buffer)) == zos_status::kOk);
+    ASSERT_TEST(strcmp(buffer, "plain_name") == 0);
+
+    char small_buffer[4] = "abc";
+    ASSERT_TEST(zos_symbol::demangle("plain_name", small_buffer, sizeof(small_buffer)) == zos_status::kBufferTooSmall);
+    ASSERT_TEST(strcmp(small_buffer, "") == 0);
+
+#if defined(_WIN32)
+    s32 win_ret = zos_symbol::demangle("?foo@@YAXXZ", buffer, sizeof(buffer));
+    ASSERT_TEST(win_ret == zos_status::kOk || win_ret == zos_status::kNotSupported);
+    ASSERT_TEST(buffer[0] != '\0');
+#else
+    ASSERT_TEST(zos_symbol::demangle("_Z3foov", buffer, sizeof(buffer)) == zos_status::kOk);
+    ASSERT_TEST(strcmp(buffer, "foo()") == 0);
+
+    ASSERT_TEST(zos_symbol::demangle("_Zinvalid", buffer, sizeof(buffer)) == zos_status::kNotSupported);
+    ASSERT_TEST(strcmp(buffer, "_Zinvalid") == 0);
 #endif
     return 0;
 }
