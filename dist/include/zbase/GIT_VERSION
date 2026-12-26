@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=4bf29391b664b6f4550057d69fb37c7e36fac583
-last_date(./src)=2026-12-26 23:46:02 +0800
+last_sha1(./src)=eadc273bb2e8c7542e08d0ec67e84ad5ce514bf2
+last_date(./src)=2026-12-27 00:14:20 +0800
 
 git log -1 --stat ./src:
-commit 4bf29391b664b6f4550057d69fb37c7e36fac583 Author: zsummer <yawei.zhang@foxmail.com> Date: Sat Dec 26 23:46:02 2026 +0800 feat: 新增缓冲区重载并精简接口 - zos_path 增加 basename 与 executable_path 的缓冲区重载 - zos_signal 新增 kSigAlrm、kSigSys、kSigTrap 信号支持 - zos_process 移除冗余 run_capture 重载，入参改用 zarray - zos_symbol::demangle 复用输出缓冲区避免重复分配 - 补充对应单元测试 src/include/zos_path.h | 176 +++++++++++++++++++++++++++------------------- src/include/zos_process.h | 45 ++++-------- src/include/zos_signal.h | 19 ++++- src/include/zos_symbol.h | 33 +++++---- 4 files changed, 154 insertions(+), 119 deletions(-)
+commit eadc273bb2e8c7542e08d0ec67e84ad5ce514bf2 Author: zsummer <yawei.zhang@foxmail.com> Date: Sun Dec 27 00:14:20 2026 +0800 fix(signal): 安装原生信号处理器时启用 SA_RESTART src/include/zos_signal.h | 4 ++-- 1 file changed, 2 insertions(+), 2 deletions(-)
