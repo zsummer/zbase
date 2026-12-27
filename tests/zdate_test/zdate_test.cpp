@@ -173,6 +173,68 @@ s32 test_format_parse()
     return 0;
 }
 
+
+static s64 g_rule_dst_start = 0;
+static s64 g_rule_dst_end = 0;
+
+static s64 test_dst_offset(s64 timestamp_sec, void* ctx)
+{
+    (void)ctx;
+    return (timestamp_sec >= g_rule_dst_start && timestamp_sec < g_rule_dst_end) ? 2 * 3600 : 3600;
+}
+
+s32 test_tz_rule()
+{
+    s64 timestamp = 0;
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 2, 29, 12, 34, 56, 0, timestamp));
+
+    zdate::tz_rule fixed(8 * 3600);
+    zdate::civil fixed_fields = zdate::to_civil(timestamp, fixed);
+    ASSERT_TEST(fixed_fields.year == 2024);
+    ASSERT_TEST(fixed_fields.hour == 20);
+    ASSERT_TEST(fixed_fields.minute == 34);
+    ASSERT_TEST(zdate::format(timestamp, "%F %T %z", fixed) == "2024-02-29 20:34:56 +0800");
+    ASSERT_TEST(zdate::format(timestamp, std::string("%F %T"), fixed) == "2024-02-29 20:34:56");
+
+    char buffer[64] = {0};
+    s32 written = zdate::format_to(buffer, sizeof(buffer), timestamp, "%F %T %z", fixed);
+    ASSERT_TEST(written == 25);
+    ASSERT_TEST(std::string(buffer) == "2024-02-29 20:34:56 +0800");
+
+    s64 parsed = 0;
+    ASSERT_TEST(zdate::parse("2024-02-29 20:34:56", "%F %T", fixed, parsed));
+    ASSERT_TEST(parsed == timestamp);
+    ASSERT_TEST(zdate::parse(std::string("2024-02-29 20:34:56"), std::string("%F %T"), fixed, parsed));
+    ASSERT_TEST(parsed == timestamp);
+    ASSERT_TEST(zdate::parse("2024-02-29 20:34:56 +0800", "%F %T %z", fixed, parsed));
+    ASSERT_TEST(parsed == timestamp);
+
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 3, 31, 1, 0, 0, 0, g_rule_dst_start));
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 10, 27, 1, 0, 0, 0, g_rule_dst_end));
+    zdate::tz_rule dst_rule(&test_dst_offset, nullptr);
+
+    s64 before_dst = 0;
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 3, 31, 0, 30, 0, 0, before_dst));
+    ASSERT_TEST(zdate::format(before_dst, "%F %T %z", dst_rule) == "2024-03-31 01:30:00 +0100");
+
+    s64 after_dst = 0;
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 3, 31, 1, 30, 0, 0, after_dst));
+    ASSERT_TEST(zdate::format(after_dst, "%F %T %z", dst_rule) == "2024-03-31 03:30:00 +0200");
+
+    ASSERT_TEST(zdate::parse("2024-03-31 01:30:00", "%F %T", dst_rule, parsed));
+    ASSERT_TEST(parsed == before_dst);
+    ASSERT_TEST(zdate::parse("2024-03-31 03:30:00", "%F %T", dst_rule, parsed));
+    ASSERT_TEST(parsed == after_dst);
+    ASSERT_TEST(!zdate::parse("2024-03-31 02:30:00", "%F %T", dst_rule, parsed));
+    ASSERT_TEST(!zdate::parse("2024-10-27 02:30:00", "%F %T", dst_rule, parsed));
+
+    s64 after_fallback = 0;
+    ASSERT_TEST(zdate::timestamp_from_civil(2024, 10, 27, 3, 30, 0, 0, after_fallback));
+    ASSERT_TEST(zdate::parse("2024-10-27 04:30:00", "%F %T", dst_rule, parsed));
+    ASSERT_TEST(parsed == after_fallback);
+    return 0;
+}
+
 s32 test_clock()
 {
     s64 now_sec = zdate::now_sec();
@@ -195,6 +257,7 @@ int main(int argc, char* argv[])
     ASSERT_TEST(test_calendar() == 0);
     ASSERT_TEST(test_weekday_and_starts() == 0);
     ASSERT_TEST(test_format_parse() == 0);
+    ASSERT_TEST(test_tz_rule() == 0);
     ASSERT_TEST(test_clock() == 0);
 
     LogInfo() << "all test finish .";
