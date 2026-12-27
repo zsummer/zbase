@@ -61,6 +61,24 @@ public:
     static constexpr s32 kErrorInvalid = -1;
     static constexpr s32 kErrorBufferSmall = -2;
 
+    struct tz_rule
+    {
+        typedef s64 (*offset_fn)(s64 timestamp_sec, void* ctx);
+
+        offset_fn offset_at;
+        void* ctx;
+        s64 fixed_offset_sec;
+
+        tz_rule() : offset_at(nullptr), ctx(nullptr), fixed_offset_sec(0) {}
+        explicit tz_rule(s64 offset_sec) : offset_at(nullptr), ctx(nullptr), fixed_offset_sec(offset_sec) {}
+        tz_rule(offset_fn fn, void* user_ctx) : offset_at(fn), ctx(user_ctx), fixed_offset_sec(0) {}
+
+        s64 offset(s64 timestamp_sec) const
+        {
+            return offset_at != nullptr ? offset_at(timestamp_sec, ctx) : fixed_offset_sec;
+        }
+    };
+
     struct civil
     {
         s32 year;
@@ -88,8 +106,13 @@ public:
     static bool timestamp_from_civil(s32 year, s32 month, s32 day,
                                      s32 hour, s32 minute, s32 second,
                                      s64 tz_offset_sec, s64& timestamp_sec);
+    static bool timestamp_from_civil(s32 year, s32 month, s32 day,
+                                     s32 hour, s32 minute, s32 second,
+                                     const tz_rule& tz, s64& timestamp_sec);
     static civil to_civil(s64 timestamp_sec, s64 tz_offset_sec = 0);
+    static civil to_civil(s64 timestamp_sec, const tz_rule& tz);
     static weekday get_weekday(s64 timestamp_sec, s64 tz_offset_sec = 0);
+    static weekday get_weekday(s64 timestamp_sec, const tz_rule& tz);
 
     static s64 hour_start(s64 timestamp_sec, s64 tz_offset_sec = 0);
     static s64 day_start(s64 timestamp_sec, s64 tz_offset_sec = 0);
@@ -111,16 +134,26 @@ public:
     static s32 format_to(char* buffer, size_t buffer_size, s64 timestamp_sec,
                          const char* format_text = "%Y-%m-%d %H:%M:%S",
                          s64 tz_offset_sec = 0);
+    static s32 format_to(char* buffer, size_t buffer_size, s64 timestamp_sec,
+                         const char* format_text, const tz_rule& tz);
     static std::string format(s64 timestamp_sec,
                               const char* format_text = "%Y-%m-%d %H:%M:%S",
                               s64 tz_offset_sec = 0);
     static std::string format(s64 timestamp_sec,
                               const std::string& format_text,
                               s64 tz_offset_sec = 0);
+    static std::string format(s64 timestamp_sec,
+                              const char* format_text,
+                              const tz_rule& tz);
+    static std::string format(s64 timestamp_sec,
+                              const std::string& format_text,
+                              const tz_rule& tz);
     static bool parse(const char* text, s64& out_timestamp_sec);
     static bool parse(const char* text, const char* format_text, s64 tz_offset_sec, s64& out_timestamp_sec);
+    static bool parse(const char* text, const char* format_text, const tz_rule& tz, s64& out_timestamp_sec);
     static bool parse(const std::string& text, s64& out_timestamp_sec);
     static bool parse(const std::string& text, const std::string& format_text, s64 tz_offset_sec, s64& out_timestamp_sec);
+    static bool parse(const std::string& text, const std::string& format_text, const tz_rule& tz, s64& out_timestamp_sec);
 
 private:
     struct parse_state
@@ -135,11 +168,14 @@ private:
         s32 minute;
         s32 second;
         s64 tz_offset_sec;
+        bool has_explicit_offset;
         bool has_epoch;
         s64 epoch_sec;
     };
 
-    static bool parse_impl(const char* text, const char* format_text, s64 tz_offset_sec, s64& out_timestamp_sec);
+    static bool parse_impl(const char* text, const char* format_text, s64 tz_offset_sec,
+                           const tz_rule* tz, s64& out_timestamp_sec);
+    static bool resolve_local_with_rule(const tz_rule& tz, s64 local_sec, s64& out_timestamp_sec);
     static bool parse_read_digits(parse_state& state, u32 min_digits, u32 max_digits, s64& value);
     static bool parse_read_signed_digits(parse_state& state, s64& value);
     static bool parse_expect_char(parse_state& state, char expected);
@@ -224,6 +260,61 @@ inline zdate::weekday zdate::get_weekday(s64 timestamp_sec, s64 tz_offset_sec)
     s64 days = floor_div(timestamp_sec + tz_offset_sec, kSecondsPerDay);
     s64 index = ((days % 7) + 7 + 3) % 7;
     return (weekday)index;
+}
+
+inline bool zdate::timestamp_from_civil(s32 year, s32 month, s32 day,
+                                        s32 hour, s32 minute, s32 second,
+                                        const tz_rule& tz, s64& timestamp_sec)
+{
+    s64 local_sec = 0;
+    if (!timestamp_from_civil(year, month, day, hour, minute, second, 0, local_sec))
+    {
+        return false;
+    }
+    return resolve_local_with_rule(tz, local_sec, timestamp_sec);
+}
+
+inline zdate::civil zdate::to_civil(s64 timestamp_sec, const tz_rule& tz)
+{
+    return to_civil(timestamp_sec, tz.offset(timestamp_sec));
+}
+
+inline zdate::weekday zdate::get_weekday(s64 timestamp_sec, const tz_rule& tz)
+{
+    return get_weekday(timestamp_sec, tz.offset(timestamp_sec));
+}
+
+inline bool zdate::resolve_local_with_rule(const tz_rule& tz, s64 local_sec, s64& out_timestamp_sec)
+{
+    s64 offsets[5];
+    offsets[0] = tz.offset(local_sec);
+    offsets[1] = tz.offset(local_sec - kSecondsPerDay);
+    offsets[2] = tz.offset(local_sec + kSecondsPerDay);
+    offsets[3] = tz.offset(local_sec - 2 * kSecondsPerDay);
+    offsets[4] = tz.offset(local_sec + 2 * kSecondsPerDay);
+
+    bool found = false;
+    s64 resolved = 0;
+    for (u32 i = 0; i < 5; i++)
+    {
+        s64 candidate = local_sec - offsets[i];
+        if (candidate + tz.offset(candidate) != local_sec)
+        {
+            continue;
+        }
+        if (found && candidate != resolved)
+        {
+            return false;
+        }
+        found = true;
+        resolved = candidate;
+    }
+    if (!found)
+    {
+        return false;
+    }
+    out_timestamp_sec = resolved;
+    return true;
 }
 
 inline s64 zdate::hour_start(s64 timestamp_sec, s64 tz_offset_sec)
@@ -484,27 +575,58 @@ inline std::string zdate::format(s64 timestamp_sec,
     return format(timestamp_sec, format_text.c_str(), tz_offset_sec);
 }
 
+inline s32 zdate::format_to(char* buffer, size_t buffer_size, s64 timestamp_sec,
+                            const char* format_text, const tz_rule& tz)
+{
+    return format_to(buffer, buffer_size, timestamp_sec, format_text, tz.offset(timestamp_sec));
+}
+
+inline std::string zdate::format(s64 timestamp_sec,
+                                 const char* format_text,
+                                 const tz_rule& tz)
+{
+    return format(timestamp_sec, format_text, tz.offset(timestamp_sec));
+}
+
+inline std::string zdate::format(s64 timestamp_sec,
+                                 const std::string& format_text,
+                                 const tz_rule& tz)
+{
+    return format(timestamp_sec, format_text.c_str(), tz.offset(timestamp_sec));
+}
+
 inline bool zdate::parse(const char* text, s64& out_timestamp_sec)
 {
-    return parse_impl(text, "%Y-%m-%d %H:%M:%S", 0, out_timestamp_sec);
+    return parse_impl(text, "%Y-%m-%d %H:%M:%S", 0, nullptr, out_timestamp_sec);
 }
 
 inline bool zdate::parse(const char* text, const char* format_text, s64 tz_offset_sec, s64& out_timestamp_sec)
 {
-    return parse_impl(text, format_text, tz_offset_sec, out_timestamp_sec);
+    return parse_impl(text, format_text, tz_offset_sec, nullptr, out_timestamp_sec);
+}
+
+inline bool zdate::parse(const char* text, const char* format_text, const tz_rule& tz, s64& out_timestamp_sec)
+{
+    return parse_impl(text, format_text, 0, &tz, out_timestamp_sec);
 }
 
 inline bool zdate::parse(const std::string& text, s64& out_timestamp_sec)
 {
-    return parse_impl(text.c_str(), "%Y-%m-%d %H:%M:%S", 0, out_timestamp_sec);
+    return parse_impl(text.c_str(), "%Y-%m-%d %H:%M:%S", 0, nullptr, out_timestamp_sec);
 }
 
 inline bool zdate::parse(const std::string& text, const std::string& format_text, s64 tz_offset_sec, s64& out_timestamp_sec)
 {
-    return parse_impl(text.c_str(), format_text.c_str(), tz_offset_sec, out_timestamp_sec);
+    return parse_impl(text.c_str(), format_text.c_str(), tz_offset_sec, nullptr, out_timestamp_sec);
 }
 
-inline bool zdate::parse_impl(const char* text, const char* format_text, s64 tz_offset_sec, s64& out_timestamp_sec)
+inline bool zdate::parse(const std::string& text, const std::string& format_text, const tz_rule& tz, s64& out_timestamp_sec)
+{
+    return parse_impl(text.c_str(), format_text.c_str(), 0, &tz, out_timestamp_sec);
+}
+
+inline bool zdate::parse_impl(const char* text, const char* format_text, s64 tz_offset_sec,
+                              const tz_rule* tz, s64& out_timestamp_sec)
 {
     parse_state state;
     state.text = text;
@@ -517,6 +639,7 @@ inline bool zdate::parse_impl(const char* text, const char* format_text, s64 tz_
     state.minute = 0;
     state.second = 0;
     state.tz_offset_sec = tz_offset_sec;
+    state.has_explicit_offset = false;
     state.has_epoch = false;
     state.epoch_sec = 0;
 
@@ -589,6 +712,7 @@ inline bool zdate::parse_impl(const char* text, const char* format_text, s64 tz_
             break;
         case 'z':
             if (!parse_tz_offset(state, state.tz_offset_sec)) return false;
+            state.has_explicit_offset = true;
             break;
         case 's':
             if (!parse_read_signed_digits(state, state.epoch_sec)) return false;
@@ -609,6 +733,17 @@ inline bool zdate::parse_impl(const char* text, const char* format_text, s64 tz_
     {
         out_timestamp_sec = state.epoch_sec;
         return true;
+    }
+    if (!state.has_explicit_offset && tz != nullptr)
+    {
+        s64 local_sec = 0;
+        if (!timestamp_from_civil(state.year, state.month, state.day,
+                                  state.hour, state.minute, state.second,
+                                  0, local_sec))
+        {
+            return false;
+        }
+        return resolve_local_with_rule(*tz, local_sec, out_timestamp_sec);
     }
     return timestamp_from_civil(state.year, state.month, state.day,
                                state.hour, state.minute, state.second,

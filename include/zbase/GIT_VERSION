@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=eadc273bb2e8c7542e08d0ec67e84ad5ce514bf2
-last_date(./src)=2026-12-27 00:14:20 +0800
+last_sha1(./src)=28f39fd13273e62889fcc10ada9f118dbb6f67d1
+last_date(./src)=2026-12-27 13:04:10 +0800
 
 git log -1 --stat ./src:
-commit eadc273bb2e8c7542e08d0ec67e84ad5ce514bf2 Author: zsummer <yawei.zhang@foxmail.com> Date: Sun Dec 27 00:14:20 2026 +0800 fix(signal): 安装原生信号处理器时启用 SA_RESTART src/include/zos_signal.h | 4 ++-- 1 file changed, 2 insertions(+), 2 deletions(-)
+commit 28f39fd13273e62889fcc10ada9f118dbb6f67d1 Author: zsummer <yawei.zhang@foxmail.com> Date: Sun Dec 27 13:04:10 2026 +0800 feat(zdate): 支持 tz_rule 时区规则 新增 tz_rule 结构，支持固定偏移与回调函数形式的动态时区偏移。 为 timestamp_from_civil、to_civil、get_weekday、format、format_to、parse 增加 基于 tz_rule 的重载，解析时可通过 local time 反解时间戳并处理 夏令时切换（跳过与重复时间段），同时补充相应单元测试。 src/include/zdate.h | 147 +++++++++++++++++++++++++++++++++++++++++++++++++--- 1 file changed, 141 insertions(+), 6 deletions(-)
