@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=ef62f9b98b6e1638cf589456c5b713c6e13e7eaa
-last_date(./src)=2026-12-28 11:38:49 +0800
+last_sha1(./src)=f78a9c0c4f52fabf36f8eaa2282674f7d3c20d16
+last_date(./src)=2026-12-28 19:58:37 +0800
 
 git log -1 --stat ./src:
-commit ef62f9b98b6e1638cf589456c5b713c6e13e7eaa Author: zsummer <yawei.zhang@foxmail.com> Date: Mon Dec 28 11:38:49 2026 +0800 feat(symbol): 新增类型名规整接口 normalize_type_name 及测试 src/include/zos_symbol.h | 124 +++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 124 insertions(+)
+commit f78a9c0c4f52fabf36f8eaa2282674f7d3c20d16 Author: zsummer <yawei.zhang@foxmail.com> Date: Mon Dec 28 19:58:37 2026 +0800 fix(zmalloc): 补充 slot 块的一致性检查与测试断言 src/include/zmalloc.h | 19 ++++++++++++++++++- 1 file changed, 18 insertions(+), 1 deletion(-)

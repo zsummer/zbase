@@ -1592,7 +1592,24 @@ void zmalloc::check_block(zmalloc& zstate)
             block_fc_count += zmalloc_chunk_in_use(c) ? 0 : 1;
             fc_count += zmalloc_chunk_in_use(c) ? 0 : 1;
             block_bytes += c->this_size;
-            if (zmalloc_chunk_is_dirct(c))
+            if (zmalloc_has_chunk(c, zmalloc::kChunkSlot))
+            {
+                // slot 块会被切分并由 slot_bin_ 管理 不按普通 direct 块做边界双块检查
+                panic(zmalloc_chunk_is_dirct(c), "slot direct");
+                if (zmalloc_chunk_in_use(c))
+                {
+                    panic(zstate.slot_[c->bin_id].user_size > 0, "slot info");
+                    panic(c->this_size >= zstate.slot_[c->bin_id].user_size + kChunkPaddingSize, "slot size");
+                }
+                else
+                {
+                    free_chunk_type* fc = zmalloc_free_chunk_cast(c);
+                    panic(fc->prev_node != NULL && fc->next_node != NULL, "slot free node");
+                    panic(fc->prev_node->next_node == fc, "slot free prev");
+                    panic(fc->next_node->prev_node == fc, "slot free next");
+                }
+            }
+            else if (zmalloc_chunk_is_dirct(c))
             {
                 panic(zmalloc_chunk_in_use(zmalloc_front_chunk(c)) && zmalloc_chunk_in_use(zmalloc_next_chunk(c)), "bound chunk");
                 panic(zmalloc_front_chunk(c)->this_size == zmalloc_next_chunk(c)->this_size, "bound size");
