@@ -1,6 +1,6 @@
 GIT_VERSION:
-last_sha1(./src)=28f39fd13273e62889fcc10ada9f118dbb6f67d1
-last_date(./src)=2026-12-27 13:04:10 +0800
+last_sha1(./src)=ef62f9b98b6e1638cf589456c5b713c6e13e7eaa
+last_date(./src)=2026-12-28 11:38:49 +0800
 
 git log -1 --stat ./src:
-commit 28f39fd13273e62889fcc10ada9f118dbb6f67d1 Author: zsummer <yawei.zhang@foxmail.com> Date: Sun Dec 27 13:04:10 2026 +0800 feat(zdate): 支持 tz_rule 时区规则 新增 tz_rule 结构，支持固定偏移与回调函数形式的动态时区偏移。 为 timestamp_from_civil、to_civil、get_weekday、format、format_to、parse 增加 基于 tz_rule 的重载，解析时可通过 local time 反解时间戳并处理 夏令时切换（跳过与重复时间段），同时补充相应单元测试。 src/include/zdate.h | 147 +++++++++++++++++++++++++++++++++++++++++++++++++--- 1 file changed, 141 insertions(+), 6 deletions(-)
+commit ef62f9b98b6e1638cf589456c5b713c6e13e7eaa Author: zsummer <yawei.zhang@foxmail.com> Date: Mon Dec 28 11:38:49 2026 +0800 feat(symbol): 新增类型名规整接口 normalize_type_name 及测试 src/include/zos_symbol.h | 124 +++++++++++++++++++++++++++++++++++++++++++++++ 1 file changed, 124 insertions(+)
