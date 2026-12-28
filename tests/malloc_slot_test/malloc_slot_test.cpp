@@ -38,11 +38,13 @@ int main(int argc, char *argv[])
         p = zmalloc::instance().alloc_slot(1, 100, 100);
         ASSERT_TEST_NOLOG(p == NULL, "");
         ASSERT_TEST_NOLOG(zstate->req_total_count_ == 1, "");
+        zstate->runtime_errors_ = 0;
 
         p = zmalloc::instance().alloc_slot(1, 100, 900);
         ASSERT_TEST_NOLOG(p != NULL, "");
         ASSERT_TEST_NOLOG(zstate->req_total_count_ == 2, "");
         ASSERT_TEST_NOLOG(zstate->alloc_block_count_ == 1, "");
+        zstate->check_panic();
 
         ASSERT_TEST_NOLOG(zmalloc::instance().free_slot(p) != 0, "");
         ASSERT_TEST_NOLOG(zstate->free_total_count_ == 1, "");
@@ -58,10 +60,12 @@ int main(int argc, char *argv[])
                 memset(pp[i], 0, 100);
                 ASSERT_TEST_NOLOG(pp[i] != NULL, "");
             }
+            zstate->check_panic();
             for (u32 i = 0; i < 7; i++)
             {
                 ASSERT_TEST_NOLOG(zmalloc::instance().free_slot(pp[i]) != 0, "");
             }
+            zstate->check_panic();
             ASSERT_TEST_NOLOG(zstate->alloc_block_count_ == 2, "");
             ASSERT_TEST_NOLOG(zstate->free_block_count_ == 2, "");
         }
@@ -100,7 +104,9 @@ int main(int argc, char *argv[])
             {
                 ASSERT_TEST_NOLOG(zmalloc::instance().free_slot(pp[6 - i]) != 0, "");
             }
+            zstate->check_panic();
             ASSERT_TEST_NOLOG(zmalloc::instance().free_slot(pp[3]) != 0, "");
+            zstate->check_panic();
 
             ASSERT_TEST_NOLOG(zstate->alloc_block_count_ == 4, "");
             ASSERT_TEST_NOLOG(zstate->free_block_count_ == 4, "");
