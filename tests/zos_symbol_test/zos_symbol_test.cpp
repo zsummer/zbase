@@ -61,12 +61,56 @@ s32 test_symbol()
     return 0;
 }
 
+s32 test_normalize_type_name()
+{
+    std::string output = "not-empty";
+    ASSERT_TEST(zos_symbol::normalize_type_name(static_cast<const char*>(nullptr), output) == zos_status::kInvalidArgument);
+    ASSERT_TEST(output.empty());
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("", output) == zos_status::kInvalidArgument);
+    ASSERT_TEST(output.empty());
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("plain_name", output) == zos_status::kOk);
+    ASSERT_TEST(output == "plain_name");
+
+#if defined(_WIN32)
+    ASSERT_TEST(zos_symbol::normalize_type_name("class Foo", output) == zos_status::kOk);
+    ASSERT_TEST(output == "Foo");
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("struct Bar", output) == zos_status::kOk);
+    ASSERT_TEST(output == "Bar");
+#else
+    ASSERT_TEST(zos_symbol::normalize_type_name("3Foo", output) == zos_status::kOk);
+    ASSERT_TEST(output == "Foo");
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("N3Foo3BarE", output) == zos_status::kOk);
+    ASSERT_TEST(output == "Foo::Bar");
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("7Foo Bar", output) == zos_status::kOk);
+    ASSERT_TEST(output == "Foo Bar");
+
+    ASSERT_TEST(zos_symbol::normalize_type_name("3FooBar", output) == zos_status::kOk);
+    ASSERT_TEST(output == "3FooBar");
+#endif
+
+    char buffer[32] = "not-empty";
+    ASSERT_TEST(zos_symbol::normalize_type_name("plain_name", buffer, sizeof(buffer)) == zos_status::kOk);
+    ASSERT_TEST(strcmp(buffer, "plain_name") == 0);
+
+    char small_buffer[4] = "abc";
+    ASSERT_TEST(zos_symbol::normalize_type_name("plain_name", small_buffer, sizeof(small_buffer)) == zos_status::kBufferTooSmall);
+    ASSERT_TEST(strcmp(small_buffer, "") == 0);
+
+    return 0;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
     ztest_init();
     ASSERT_TEST(test_symbol() == 0);
+    ASSERT_TEST(test_normalize_type_name() == 0);
     LogInfo() << "all test finish .";
     return 0;
 }
